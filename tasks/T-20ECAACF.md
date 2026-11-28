@@ -27,7 +27,7 @@ plan_version: 2
 report: docs/reports/T-20ECAACF.md
 assignee: agent
 created_at: 2026-11-27T21:18:19.247Z
-updated_at: 2026-11-28T14:32:00.400Z
+updated_at: 2026-11-28T14:47:29.167Z
 ---
 
 # Проекты: дерево по сферам с колонковыми фильтрами и сортировкой
