@@ -50,19 +50,19 @@
   .list-title h2{margin:0;font-size:17px;flex:1;letter-spacing:.2px}
   .search-mini{display:none;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--border-strong);border-radius:10px;background:var(--sunken);color:var(--faint);font-size:12.5px}
   .search-mini.open{display:flex}
-  .new-chat{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;border:0;border-radius:11px;background:#2b3a4d;color:#e2e8f0;font-size:13px;font-weight:600}
-  .section-label{display:flex;align-items:center;gap:6px;padding:8px 14px 4px;color:var(--faint);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
+  .new-plus{width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:9px;background:#475569;color:#fff;font-size:20px;line-height:1}
+  .section-label{display:flex;align-items:center;gap:6px;padding:7px 12px 3px;color:var(--faint);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
   .section-label span{flex:1}
-  .list-scroll{overflow:auto;padding:0 8px 10px}
-  .chat-row{position:relative;display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:12px;color:var(--muted)}
+  .list-scroll{overflow:auto;padding:0 6px 8px}
+  .chat-row{position:relative;display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;color:var(--muted)}
   .chat-row.active{background:var(--accent-soft);color:var(--text)}
   .chat-row:hover{background:var(--hover)}
   .chat-row .dot{width:7px;height:7px;border-radius:50%;background:#64748b;flex:none}
   .chat-row .body{min-width:0;flex:1}
-  .chat-row .title{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-row .title{display:flex;gap:5px;align-items:center;font-size:12.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .chat-row .title svg{width:12px;height:12px;color:var(--faint);flex:none}
-  .chat-row .sub{font-size:11.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .chat-row .time{font-size:10.5px;color:var(--faint);flex:none}
+  .chat-row .sub{font-size:10.8px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-row .time{font-size:10px;color:var(--faint);flex:none}
   .row-actions{display:none;gap:2px;align-items:center;flex:none}
   .chat-row:hover .row-actions,.chat-row.active .row-actions{display:flex}
   .row-actions .icon-btn{width:24px;height:24px;border-radius:7px}
@@ -148,15 +148,15 @@
   .m-tab svg{width:18px;height:18px}
   .m-list-head{display:flex;align-items:center;gap:6px;padding:4px 12px 8px}
   .m-list-head h2{font-size:20px;margin:0;flex:1}
-  .m-new{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;margin:0 12px 8px;border-radius:11px;background:#2b3a4d;color:#e2e8f0;font-size:12.5px;font-weight:600}
+  .m-new-old{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;margin:0 12px 8px;border-radius:11px;background:#2b3a4d;color:#e2e8f0;font-size:12.5px;font-weight:600}
   .m-list{flex:1;overflow:auto;padding:4px 8px}
   .m-section{display:flex;align-items:center;gap:6px;padding:8px 8px 4px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
-  .m-row{display:flex;align-items:center;gap:8px;padding:10px 8px;border-radius:12px;color:var(--muted)}
+  .m-row{display:flex;align-items:center;gap:6px;padding:6px 6px;border-radius:10px;color:var(--muted)}
   .m-row.active{background:var(--accent-soft);color:var(--text)}
   .m-row .body{flex:1;min-width:0}
-  .m-row .title{font-size:12.5px;color:var(--text);display:flex;gap:5px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m-row .title{font-size:12px;color:var(--text);display:flex;gap:5px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .m-row .title svg{width:11px;height:11px;color:var(--faint)}
-  .m-row .sub{font-size:10.5px;color:var(--faint)}
+  .m-row .sub{font-size:10px;color:var(--faint)}
   .m-row .time{font-size:10px;color:var(--faint)}
   .m-arch{margin:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;font-size:11px;color:var(--muted);display:flex;gap:7px;align-items:center}
   .m-arch span{flex:1}
@@ -199,16 +199,17 @@
             <div class="list-title">
               <h2>Чаты</h2>
               <button class="icon-btn" aria-label="Поиск по чатам"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+              <button class="icon-btn" aria-label="Настройки агентов"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
               <button class="icon-btn" aria-label="Архив"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></button>
+              <button class="new-plus" aria-label="Новый чат">+</button>
             </div>
             <div class="search-mini open"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Название или агент</div>
-            <button class="new-chat">+ Новый чат</button>
           </div>
           <div class="list-scroll">
             <div class="section-label"><span>Закреплённые</span><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></div>
             <div class="chat-row active">
               <span class="dot" style="background:#64748b"></span>
-              <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>Модель и meta</div><div class="sub">Помощник · deepseek-reasoner</div></div>
+              <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>Модель и meta</div><div class="sub">Помощник</div></div>
               <span class="time">12:42</span>
               <div class="row-actions">
                 <button class="icon-btn" aria-label="Открепить"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></button>
@@ -218,7 +219,7 @@
             </div>
             <div class="chat-row">
               <span class="dot" style="background:#475569"></span>
-              <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>План на неделю</div><div class="sub">Помощник · deepseek-chat</div></div>
+              <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>План на неделю</div><div class="sub">Помощник</div></div>
               <span class="time">Вчера</span>
               <div class="row-actions">
                 <button class="icon-btn" aria-label="Открепить"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></button>
@@ -230,7 +231,7 @@
             <div class="section-label" style="padding-top:12px"><span>Все чаты</span></div>
             <div class="chat-row">
               <span class="dot" style="background:#64748b"></span>
-              <div class="body"><div class="title">Разбор календаря</div><div class="sub">Критик · deepseek-chat</div></div>
+              <div class="body"><div class="title">Разбор календаря</div><div class="sub">Критик</div></div>
               <span class="time">12:18</span>
               <div class="row-actions">
                 <button class="icon-btn" aria-label="Закрепить"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></button>
@@ -239,7 +240,7 @@
             </div>
             <div class="chat-row">
               <span class="dot" style="background:#334155"></span>
-              <div class="body"><div class="title">Идеи для роста</div><div class="sub">Помощник · deepseek-chat</div></div>
+              <div class="body"><div class="title">Идеи для роста</div><div class="sub">Помощник</div></div>
               <span class="time">11:05</span>
               <div class="row-actions">
                 <button class="icon-btn" aria-label="Закрепить"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></button>
@@ -248,16 +249,15 @@
             </div>
             <div class="chat-row">
               <span class="dot" style="background:#475569"></span>
-              <div class="body"><div class="title">Сводка по проектам</div><div class="sub">Аналитик · deepseek-reasoner</div></div>
+              <div class="body"><div class="title">Сводка по проектам</div><div class="sub">Аналитик</div></div>
               <span class="time">Сб</span>
             </div>
-            <div class="arch-line"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span>Архив</span><b>3</b><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
           </div>
         </aside>
 
         <section class="thread">
           <header class="thread-head">
-            <div class="thread-title"><h1>Модель и meta</h1><div class="sub">Помощник · deepseek-reasoner</div></div>
+            <div class="thread-title"><h1>Модель и meta</h1><div class="sub">Помощник</div></div>
             <div class="badges">
               <button class="pill"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M17 11a3 3 0 1 0 0-6"/></svg>Субагенты <strong>4</strong><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
               <button class="pill"><svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>Background jobs <strong>2</strong><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -381,37 +381,37 @@
       <div class="m-list-head">
         <h2>Чаты</h2>
         <button class="icon-btn" aria-label="Поиск по чатам"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+        <button class="icon-btn" aria-label="Настройки агентов"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
         <button class="icon-btn" aria-label="Архив"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></button>
+        <button class="new-plus" aria-label="Новый чат">+</button>
       </div>
-      <button class="m-new">+ Новый чат</button>
       <div class="m-list">
         <div class="m-section"><span>Закреплённые</span><svg viewBox="0 0 24 24" style="width:11px;height:11px"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></div>
         <div class="m-row active">
           <span class="dot" style="width:7px;height:7px;border-radius:50%;background:#64748b"></span>
-          <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>Модель и meta</div><div class="sub">Помощник · reasoner</div></div>
+          <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>Модель и meta</div><div class="sub">Помощник</div></div>
           <span class="time">12:42</span>
           <button class="icon-btn" aria-label="Действия"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
         </div>
         <div class="m-row">
           <span class="dot" style="width:7px;height:7px;border-radius:50%;background:#475569"></span>
-          <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>План на неделю</div><div class="sub">Помощник · chat</div></div>
+          <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>План на неделю</div><div class="sub">Помощник</div></div>
           <span class="time">Вчера</span>
           <button class="icon-btn" aria-label="Действия"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
         </div>
         <div class="m-section" style="padding-top:12px"><span>Все чаты</span></div>
         <div class="m-row">
           <span class="dot" style="width:7px;height:7px;border-radius:50%;background:#64748b"></span>
-          <div class="body"><div class="title">Разбор календаря</div><div class="sub">Критик · chat</div></div>
+          <div class="body"><div class="title">Разбор календаря</div><div class="sub">Критик</div></div>
           <span class="time">12:18</span>
           <button class="icon-btn" aria-label="Действия"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
         </div>
         <div class="m-row">
           <span class="dot" style="width:7px;height:7px;border-radius:50%;background:#334155"></span>
-          <div class="body"><div class="title">Идеи для роста</div><div class="sub">Помощник · chat</div></div>
+          <div class="body"><div class="title">Идеи для роста</div><div class="sub">Помощник</div></div>
           <span class="time">11:05</span>
           <button class="icon-btn" aria-label="Действия"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
         </div>
-        <div class="m-arch"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span>Архив</span><b>3</b><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
       </div>
       <nav class="m-tabs">
         <div class="m-tab"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Home</div>
