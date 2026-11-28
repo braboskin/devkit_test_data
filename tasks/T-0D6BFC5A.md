@@ -3,7 +3,7 @@ id: T-0D6BFC5A
 project: atlas
 epic: E-710FC7ED
 title: "Чат: сохранять meta (deep/model) в истории и выбор модели в композере"
-status: inbox
+status: planned
 type: feature
 size: M
 priority: medium
@@ -32,7 +32,7 @@ plan_version: 1
 report: docs/reports/T-0D6BFC5A.md
 assignee: null
 created_at: 2026-11-27T22:40:55.824Z
-updated_at: 2026-11-27T22:43:34.146Z
+updated_at: 2026-11-28T17:37:02.506Z
 ---
 
 # Чат: сохранять meta (deep/model) в истории и выбор модели в композере
