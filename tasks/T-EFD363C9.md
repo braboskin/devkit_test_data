@@ -3,7 +3,7 @@ id: T-EFD363C9
 project: atlas
 epic: E-710FC7ED
 title: "Чат в стиле DSH: закрепление, архив, поиск, агент, композер и статистика"
-status: in_progress
+status: needs_review
 type: feature
 size: L
 priority: high
@@ -32,7 +32,7 @@ plan_version: 3
 report: docs/reports/T-EFD363C9.md
 assignee: agent
 created_at: 2026-11-28T18:16:26.019Z
-updated_at: 2026-11-28T20:14:14.140Z
+updated_at: 2026-11-28T20:14:14.639Z
 ---
 
 # Чат в стиле DSH: закрепление, архив, поиск, агент, композер и статистика
