@@ -3,7 +3,7 @@ id: T-EBDB7D0F
 project: atlas
 epic: E-47FF66EB
 title: Тосты ошибок и локальная панель уведомлений (без серверного хранения)
-status: inbox
+status: planned
 type: feature
 size: M
 priority: medium
@@ -28,7 +28,7 @@ plan_version: 3
 report: docs/reports/T-EBDB7D0F.md
 assignee: null
 created_at: 2026-11-27T21:18:18.802Z
-updated_at: 2026-11-27T23:30:12.660Z
+updated_at: 2026-11-28T12:12:37.276Z
 ---
 
 # Тосты ошибок и локальная панель уведомлений (без серверного хранения)
