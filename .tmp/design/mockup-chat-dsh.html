@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas — чат в стиле DSH</title>
+<style>
+  :root{
+    --bg:#0a0e13; --panel:#12171e; --surface:#161c24; --sunken:#10151b;
+    --border:#252c35; --border-strong:#33404d; --text:#eef1f5; --muted:#a4abb6;
+    --faint:#7d858f; --accent:#475569; --accent-soft:rgba(148,163,184,.14);
+    --hover:rgba(148,163,184,.09); --menu-bg:#1b222b; --danger:#f87171;
+    --font:'Roboto Condensed','Segoe UI',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--font)}
+  body{display:flex;justify-content:center;align-items:flex-start;min-height:100%;padding:24px}
+  button,input,textarea,select{font-family:inherit}
+  svg{display:block;width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .screen{display:none}
+  body[data-view="desktop"] .desktop{display:flex}
+  body[data-view="mobile-thread"] .mobile-thread{display:flex}
+  body[data-view="mobile-list"] .mobile-list{display:flex}
+
+  /* ---------- desktop shell ---------- */
+  .desktop{width:1440px;height:900px;gap:12px}
+  .nav{width:220px;flex:none;display:flex;flex-direction:column;gap:18px;padding:18px 14px;border:1px solid var(--border);border-radius:20px;background:linear-gradient(180deg,rgba(30,37,46,.72),rgba(15,20,26,.86));backdrop-filter:blur(28px)}
+  .brand{display:flex;align-items:center;gap:10px;padding:2px 6px 10px}
+  .logo{width:30px;height:30px;border-radius:10px;background:#1f2937;display:grid;place-items:center;font-weight:700;color:#e5e7eb}
+  .brand b{font-size:16px;letter-spacing:.2px}
+  .nav-label{font-size:10.5px;letter-spacing:.12em;color:var(--faint);text-transform:uppercase;padding:0 8px}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;color:var(--muted);font-size:13.5px}
+  .nav-item.active{background:var(--accent-soft);color:var(--text)}
+  .nav-item svg{color:var(--faint)}
+  .nav-bottom{margin-top:auto;border:1px solid var(--border);border-radius:14px;padding:10px 12px;color:var(--muted);font-size:12px}
+  .nav-bottom b{display:block;color:var(--text);font-size:13px;margin-bottom:2px}
+
+  .main{flex:1;display:flex;flex-direction:column;gap:12px;min-width:0}
+  .top{height:54px;display:flex;align-items:center;gap:12px;padding:0 14px;border:1px solid var(--border);border-radius:18px;background:rgba(18,23,30,.7);backdrop-filter:blur(24px)}
+  .search-top{flex:0 1 520px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--sunken);color:var(--faint);font-size:13px}
+  .search-top kbd{margin-left:auto;font:11px var(--font);padding:2px 6px;border:1px solid var(--border);border-radius:6px;color:var(--faint)}
+  .icon-btn{width:32px;height:32px;display:grid;place-items:center;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted)}
+  .icon-btn:hover{background:var(--hover);color:var(--text)}
+  .avatar{width:30px;height:30px;border-radius:50%;background:#334155;display:grid;place-items:center;font-size:12px;color:#e2e8f0}
+
+  .chat-layout{flex:1;display:flex;gap:12px;min-height:0}
+  .chatlist{width:330px;flex:none;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:20px;background:linear-gradient(180deg,rgba(24,30,38,.78),rgba(14,19,25,.9));backdrop-filter:blur(28px);overflow:hidden}
+  .list-head{padding:14px 14px 10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:10px}
+  .list-title{display:flex;align-items:center;gap:6px}
+  .list-title h2{margin:0;font-size:17px;flex:1;letter-spacing:.2px}
+  .search-mini{display:none;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--border-strong);border-radius:10px;background:var(--sunken);color:var(--faint);font-size:12.5px}
+  .search-mini.open{display:flex}
+  .new-chat{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;border:0;border-radius:11px;background:#2b3a4d;color:#e2e8f0;font-size:13px;font-weight:600}
+  .section-label{display:flex;align-items:center;gap:6px;padding:8px 14px 4px;color:var(--faint);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
+  .section-label span{flex:1}
+  .list-scroll{overflow:auto;padding:0 8px 10px}
+  .chat-row{position:relative;display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:12px;color:var(--muted)}
+  .chat-row.active{background:var(--accent-soft);color:var(--text)}
+  .chat-row:hover{background:var(--hover)}
+  .chat-row .dot{width:7px;height:7px;border-radius:50%;background:#64748b;flex:none}
+  .chat-row .body{min-width:0;flex:1}
+  .chat-row .title{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-row .title svg{width:12px;height:12px;color:var(--faint);flex:none}
+  .chat-row .sub{font-size:11.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-row .time{font-size:10.5px;color:var(--faint);flex:none}
+  .row-actions{display:none;gap:2px;align-items:center;flex:none}
+  .chat-row:hover .row-actions,.chat-row.active .row-actions{display:flex}
+  .row-actions .icon-btn{width:24px;height:24px;border-radius:7px}
+  .row-actions svg{width:13px;height:13px}
+  .arch-line{display:flex;align-items:center;gap:8px;margin:8px 14px 0;padding:8px 10px;border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:12px}
+  .arch-line span{flex:1}
+
+  .thread{flex:1;min-width:0;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:20px;background:linear-gradient(180deg,rgba(22,28,36,.8),rgba(12,17,23,.92));backdrop-filter:blur(28px);overflow:hidden;position:relative}
+  .thread-head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border);position:relative}
+  .thread-title{flex:1;min-width:0}
+  .thread-title h1{margin:0;font-size:16px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .thread-title .sub{font-size:11.5px;color:var(--faint);margin-top:2px}
+  .badges{display:flex;gap:6px;align-items:center}
+  .pill{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--muted);font-size:12px}
+  .pill svg{width:13px;height:13px}
+  .pill strong{color:var(--text);font-weight:600}
+  .popover{position:absolute;top:62px;right:120px;width:290px;z-index:3;border:1px solid var(--border-strong);border-radius:14px;background:var(--menu-bg);box-shadow:0 16px 40px rgba(0,0,0,.45);padding:8px}
+  .pop-title{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:6px 8px}
+  .pop-row{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;font-size:12.5px;color:var(--muted)}
+  .pop-row b{color:var(--text);font-weight:600}
+  .pop-row .dot{width:6px;height:6px;border-radius:50%;background:#475569}
+  .pop-row .right{margin-left:auto;font-size:11px;color:var(--faint)}
+
+  .messages{flex:1;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:16px}
+  .msg{display:flex;flex-direction:column;gap:6px;max-width:78%}
+  .msg.own{align-self:flex-end;align-items:flex-end}
+  .msg-meta{font-size:11px;color:var(--faint);display:flex;gap:6px;align-items:center}
+  .msg-meta .tag{color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:1px 5px;font-size:10px}
+  .bubble{padding:11px 13px;border:1px solid var(--border);border-radius:14px;background:var(--surface);font-size:13.5px;line-height:1.5;color:var(--text)}
+  .msg.own .bubble{background:#223043;border-color:#2f4054}
+  .bubble p{margin:0}
+  .bubble p+p{margin-top:8px}
+  .bubble code{font:12px ui-monospace,Consolas,monospace;background:var(--sunken);padding:1px 4px;border-radius:5px;border:1px solid var(--border)}
+
+  .composer-wrap{padding:12px 16px 14px;border-top:1px solid var(--border);background:rgba(12,17,23,.55)}
+  .composer{border:1px solid var(--border-strong);border-radius:16px;background:rgba(20,26,34,.9);box-shadow:0 0 0 1px rgba(148,163,184,.04),0 10px 30px rgba(0,0,0,.18)}
+  .agent-line{display:flex;align-items:center;gap:8px;padding:9px 10px 0 12px;color:var(--faint);font-size:11px}
+  .agent-line .select{display:flex;align-items:center;gap:6px;color:var(--text);font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--sunken)}
+  .agent-line .select svg{width:12px;height:12px;color:var(--faint)}
+  .agent-line .gear{margin-left:2px}
+  .agent-line .grow{flex:1}
+  .composer textarea{width:100%;resize:none;border:0;outline:0;background:transparent;color:var(--text);font-size:14px;line-height:1.5;padding:10px 14px 6px}
+  .composer textarea::placeholder{color:var(--faint)}
+  .composer-actions{display:flex;align-items:center;gap:8px;padding:8px 10px 10px}
+  .round{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--muted);display:grid;place-items:center}
+  .deep{display:flex;align-items:center;gap:7px;height:32px;padding:0 11px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--muted);font-size:12px}
+  .right-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .model{display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:var(--sunken);color:var(--text);font-size:12px}
+  .model svg{width:12px;height:12px;color:var(--faint)}
+  .send{width:36px;height:36px;border:0;border-radius:50%;background:#475569;color:#eef2f7;display:grid;place-items:center}
+  .stats{display:flex;align-items:center;gap:14px;padding:9px 12px 1px;color:var(--faint);font-size:11px;flex-wrap:wrap}
+  .stats b{color:var(--muted);font-weight:500}
+  .stats .ctx{display:flex;align-items:center;gap:6px;margin-left:auto}
+  .bar{width:54px;height:4px;border-radius:99px;background:var(--border);overflow:hidden}
+  .bar i{display:block;height:100%;width:34%;background:#64748b;border-radius:99px}
+
+  /* ---------- mobile ---------- */
+  .phone{width:390px;height:844px;border:1px solid var(--border);border-radius:26px;overflow:hidden;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d1218,#090d12);position:relative}
+  .m-top{display:flex;align-items:center;gap:8px;padding:12px 12px 8px}
+  .m-top .brand-sm{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13px}
+  .logo-sm{width:24px;height:24px;border-radius:8px;background:#1f2937;display:grid;place-items:center;font-size:11px}
+  .m-top .spacer{flex:1}
+  .m-thread-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border)}
+  .m-thread-head .back{width:28px;height:28px;display:grid;place-items:center;color:var(--muted)}
+  .m-thread-head h1{margin:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+  .m-badges{display:flex;gap:5px}
+  .m-badges .pill{height:26px;padding:0 8px;font-size:11px}
+  .m-messages{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+  .m-msg{max-width:88%}
+  .m-msg .bubble{font-size:12.5px;padding:9px 11px}
+  .m-composer{padding:8px 10px 6px;border-top:1px solid var(--border)}
+  .m-composer .agent-line{padding:0 0 7px;font-size:10.5px}
+  .m-composer textarea{width:100%;resize:none;border:0;outline:0;background:transparent;color:var(--text);font-size:13px;padding:4px 2px 6px;min-height:58px}
+  .m-composer textarea::placeholder{color:var(--faint)}
+  .m-thread-head .back{background:transparent;border:0;border-radius:8px}
+  .m-thread-head .back:hover{background:var(--hover)}
+  .m-composer .deep{display:none}
+  .m-stats{display:flex;gap:8px;flex-wrap:wrap;padding:6px 2px 0;font-size:10px;color:var(--faint)}
+  .m-stats .ctx{margin-left:auto;display:flex;gap:5px;align-items:center}
+  .m-tabs{height:56px;display:flex;border-top:1px solid var(--border);background:rgba(14,19,25,.95);padding-bottom:env(safe-area-inset-bottom)}
+  .m-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--faint);font-size:10px}
+  .m-tab.active{color:var(--text)}
+  .m-tab svg{width:18px;height:18px}
+  .m-list-head{display:flex;align-items:center;gap:6px;padding:4px 12px 8px}
+  .m-list-head h2{font-size:20px;margin:0;flex:1}
+  .m-new{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;margin:0 12px 8px;border-radius:11px;background:#2b3a4d;color:#e2e8f0;font-size:12.5px;font-weight:600}
+  .m-list{flex:1;overflow:auto;padding:4px 8px}
+  .m-section{display:flex;align-items:center;gap:6px;padding:8px 8px 4px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+  .m-row{display:flex;align-items:center;gap:8px;padding:10px 8px;border-radius:12px;color:var(--muted)}
+  .m-row.active{background:var(--accent-soft);color:var(--text)}
+  .m-row .body{flex:1;min-width:0}
+  .m-row .title{font-size:12.5px;color:var(--text);display:flex;gap:5px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m-row .title svg{width:11px;height:11px;color:var(--faint)}
+  .m-row .sub{font-size:10.5px;color:var(--faint)}
+  .m-row .time{font-size:10px;color:var(--faint)}
+  .m-arch{margin:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;font-size:11px;color:var(--muted);display:flex;gap:7px;align-items:center}
+  .m-arch span{flex:1}
+</style>
+</head>
+<body data-view="desktop">
+
+  <!-- ================= DESKTOP ================= -->
+  <div class="screen desktop">
+    <aside class="nav">
+      <div class="brand"><div class="logo">A</div><b>Atlas</b></div>
+      <div>
+        <div class="nav-label">Основное</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Главная</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24"><path d="m12 3 2.1 6.2L21 12l-6.9 2.8L12 21l-2.1-6.2L3 12l6.9-2.8z"/></svg>Развитие</div>
+        <div class="nav-item active"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Чат</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>Календарь</div>
+      </div>
+      <div>
+        <div class="nav-label">Система</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Сферы</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Проекты</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24"><path d="m4 6 5 5-5 5M13 18h7"/></svg>Задачи</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M17 11a3 3 0 1 0 0-6M21 20a5 5 0 0 0-4-4.9"/></svg>Люди</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Файлы</div>
+      </div>
+      <div class="nav-bottom"><b>Индекс знаний</b>Документы, фрагменты и поиск</div>
+    </aside>
+
+    <div class="main">
+      <div class="top">
+        <div class="search-top"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Поиск по Atlas<kbd>Ctrl K</kbd></div>
+        <button class="icon-btn" aria-label="Уведомления"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button>
+        <div class="avatar">D</div>
+      </div>
+
+      <div class="chat-layout">
+        <aside class="chatlist">
+          <div class="list-head">
+            <div class="list-title">
+              <h2>Чаты</h2>
+              <button class="icon-btn" aria-label="Поиск по чатам"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+              <button class="icon-btn" aria-label="Архив"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></button>
+            </div>
+            <div class="search-mini open"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Название или агент</div>
+            <button class="new-chat">+ Новый чат</button>
+          </div>
+          <div class="list-scroll">
+            <div class="section-label"><span>Закреплённые</span><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></div>
+            <div class="chat-row active">
+              <span class="dot" style="background:#64748b"></span>
+              <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>Модель и meta</div><div class="sub">Помощник · deepseek-reasoner</div></div>
+              <span class="time">12:42</span>
+              <div class="row-actions">
+                <button class="icon-btn" aria-label="Открепить"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></button>
+                <button class="icon-btn" aria-label="В архив"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></button>
+                <button class="icon-btn" aria-label="Переименовать"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+              </div>
+            </div>
+            <div class="chat-row">
+              <span class="dot" style="background:#475569"></span>
+              <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>План на неделю</div><div class="sub">Помощник · deepseek-chat</div></div>
+              <span class="time">Вчера</span>
+              <div class="row-actions">
+                <button class="icon-btn" aria-label="Открепить"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></button>
+                <button class="icon-btn" aria-label="В архив"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></button>
+                <button class="icon-btn" aria-label="Переименовать"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+              </div>
+            </div>
+
+            <div class="section-label" style="padding-top:12px"><span>Все чаты</span></div>
+            <div class="chat-row">
+              <span class="dot" style="background:#64748b"></span>
+              <div class="body"><div class="title">Разбор календаря</div><div class="sub">Критик · deepseek-chat</div></div>
+              <span class="time">12:18</span>
+              <div class="row-actions">
+                <button class="icon-btn" aria-label="Закрепить"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></button>
+                <button class="icon-btn" aria-label="В архив"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></button>
+              </div>
+            </div>
+            <div class="chat-row">
+              <span class="dot" style="background:#334155"></span>
+              <div class="body"><div class="title">Идеи для роста</div><div class="sub">Помощник · deepseek-chat</div></div>
+              <span class="time">11:05</span>
+              <div class="row-actions">
+                <button class="icon-btn" aria-label="Закрепить"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></button>
+                <button class="icon-btn" aria-label="В архив"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></button>
+              </div>
+            </div>
+            <div class="chat-row">
+              <span class="dot" style="background:#475569"></span>
+              <div class="body"><div class="title">Сводка по проектам</div><div class="sub">Аналитик · deepseek-reasoner</div></div>
+              <span class="time">Сб</span>
+            </div>
+            <div class="arch-line"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span>Архив</span><b>3</b><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+          </div>
+        </aside>
+
+        <section class="thread">
+          <header class="thread-head">
+            <div class="thread-title"><h1>Модель и meta</h1><div class="sub">Помощник · deepseek-reasoner</div></div>
+            <div class="badges">
+              <button class="pill"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M17 11a3 3 0 1 0 0-6"/></svg>Субагенты <strong>4</strong><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              <button class="pill"><svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>Background jobs <strong>2</strong><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              <button class="icon-btn" aria-label="Действия с чатом"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+            </div>
+          </header>
+
+          <div class="popover">
+            <div class="pop-title">Субагенты этого чата</div>
+            <div class="pop-row"><span class="dot" style="background:#64748b"></span><div><b>Критик</b><div style="font-size:11px;color:var(--faint)">проверка ответа</div></div><span class="right">2 · 8,4K</span></div>
+            <div class="pop-row"><span class="dot" style="background:#475569"></span><div><b>Редактор</b><div style="font-size:11px;color:var(--faint)">правка формулировок</div></div><span class="right">2 · 6,1K</span></div>
+            <div class="pop-row" style="color:var(--faint)">Токены субагентов учтены в статистике</div>
+          </div>
+
+          <div class="messages">
+            <div class="msg own">
+              <div class="msg-meta">Вы <span class="tag">12:41</span></div>
+              <div class="bubble"><p>Сравни две модели на моих последних задачах и скажи, где экономия.</p></div>
+            </div>
+            <div class="msg">
+              <div class="msg-meta">Помощник <span class="tag">deepseek-reasoner</span><span class="tag">Глубокий анализ</span></div>
+              <div class="bubble">
+                <p>Сравнил на 12 задачах: <code>deepseek-reasoner</code> даёт более полные ответы, но расходует в 1.8 раза больше токенов на выходе.</p>
+                <p>Для рутинных запросов выгоднее <code>deepseek-chat</code>; на сложных — reasoner. Разница по стоимости в этом чате — около <b>¥0,06</b>.</p>
+              </div>
+            </div>
+            <div class="msg own">
+              <div class="msg-meta">Вы <span class="tag">12:42</span></div>
+              <div class="bubble"><p>Оставь reasoner для этого чата и запомни вывод.</p></div>
+            </div>
+          </div>
+
+          <div class="composer-wrap">
+            <div class="composer">
+              <div class="agent-line">
+                <span>Агент</span>
+                <span class="select">Помощник <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                <button class="icon-btn gear" aria-label="Настроить агента"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+                <span class="grow"></span>
+                <span style="font-size:10.5px">Контекст 34%</span>
+              </div>
+              <textarea rows="2" placeholder="Спросить Помощника…"></textarea>
+              <div class="composer-actions">
+                <button class="round" aria-label="Добавить файл"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+                <button class="deep"><svg viewBox="0 0 24 24"><path d="m12 3 2.1 6.2L21 12l-6.9 2.8L12 21l-2.1-6.2L3 12l6.9-2.8z"/></svg>Глубокий анализ</button>
+                <div class="right-actions">
+                  <span class="model">deepseek-reasoner <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+                  <button class="send" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+                </div>
+              </div>
+            </div>
+            <div class="stats">
+              <span><b>24</b> сообщения</span>
+              <span><b>12,4K</b> токенов</span>
+              <span>≈ <b>¥0,08</b> с субагентами</span>
+              <span class="ctx">контекст 34% <span class="bar"><i></i></span></span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MOBILE THREAD ================= -->
+  <div class="screen mobile-thread">
+    <div class="phone">
+      <div class="m-top">
+        <div class="brand-sm"><div class="logo-sm">A</div>Atlas</div>
+        <div class="spacer"></div>
+        <button class="icon-btn" aria-label="Поиск"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+        <div class="avatar">D</div>
+      </div>
+      <div class="m-thread-head">
+        <button class="back" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <h1>Модель и meta</h1>
+        <div class="m-badges">
+          <span class="pill" title="Субагенты"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/></svg>4</span>
+          <span class="pill" title="Background jobs"><svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4"/></svg>2</span>
+        </div>
+        <button class="icon-btn" aria-label="Действия"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+      </div>
+      <div class="m-messages">
+        <div class="m-msg own" style="align-self:flex-end;align-items:flex-end">
+          <div class="msg-meta">Вы <span class="tag">12:41</span></div>
+          <div class="bubble">Сравни две модели на моих последних задачах и скажи, где экономия.</div>
+        </div>
+        <div class="m-msg">
+          <div class="msg-meta">Помощник <span class="tag">deepseek-reasoner</span></div>
+          <div class="bubble"><p>Сравнил на 12 задачах: <code>reasoner</code> полнее, но тратит в 1.8 раза больше токенов на выходе.</p><p>Для рутины выгоднее <code>chat</code>; разница здесь — около <b>¥0,06</b>.</p></div>
+        </div>
+        <div class="m-msg own" style="align-self:flex-end;align-items:flex-end">
+          <div class="msg-meta">Вы <span class="tag">12:42</span></div>
+          <div class="bubble">Оставь reasoner для этого чата.</div>
+        </div>
+      </div>
+      <div class="m-composer">
+        <div class="agent-line"><span>Агент</span><span class="select">Помощник <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><button class="icon-btn" aria-label="Настроить агента"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+        <textarea rows="2" placeholder="Спросить Помощника…"></textarea>
+        <div class="composer-actions">
+          <button class="round" aria-label="Добавить файл"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <div class="right-actions">
+            <span class="model">reasoner <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+            <button class="send" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+          </div>
+        </div>
+        <div class="m-stats"><span><b>24</b> сообщения</span><span><b>12,4K</b> токенов</span><span>≈ <b>¥0,08</b></span><span class="ctx">34% <span class="bar"><i></i></span></span></div>
+      </div>
+      <nav class="m-tabs">
+        <div class="m-tab"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Home</div>
+        <div class="m-tab active"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Chat</div>
+        <div class="m-tab"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Space</div>
+        <div class="m-tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>Profile</div>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ================= MOBILE LIST ================= -->
+  <div class="screen mobile-list">
+    <div class="phone">
+      <div class="m-top"><div class="brand-sm"><div class="logo-sm">A</div>Atlas</div><div class="spacer"></div><button class="icon-btn" aria-label="Уведомления"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button><div class="avatar">D</div></div>
+      <div class="m-list-head">
+        <h2>Чаты</h2>
+        <button class="icon-btn" aria-label="Поиск по чатам"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+        <button class="icon-btn" aria-label="Архив"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></button>
+      </div>
+      <button class="m-new">+ Новый чат</button>
+      <div class="m-list">
+        <div class="m-section"><span>Закреплённые</span><svg viewBox="0 0 24 24" style="width:11px;height:11px"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg></div>
+        <div class="m-row active">
+          <span class="dot" style="width:7px;height:7px;border-radius:50%;background:#64748b"></span>
+          <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>Модель и meta</div><div class="sub">Помощник · reasoner</div></div>
+          <span class="time">12:42</span>
+          <button class="icon-btn" aria-label="Действия"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+        </div>
+        <div class="m-row">
+          <span class="dot" style="width:7px;height:7px;border-radius:50%;background:#475569"></span>
+          <div class="body"><div class="title"><svg viewBox="0 0 24 24"><path d="M12 17v5M5 4h14l-2 7 3 3H4l3-3z"/></svg>План на неделю</div><div class="sub">Помощник · chat</div></div>
+          <span class="time">Вчера</span>
+          <button class="icon-btn" aria-label="Действия"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+        </div>
+        <div class="m-section" style="padding-top:12px"><span>Все чаты</span></div>
+        <div class="m-row">
+          <span class="dot" style="width:7px;height:7px;border-radius:50%;background:#64748b"></span>
+          <div class="body"><div class="title">Разбор календаря</div><div class="sub">Критик · chat</div></div>
+          <span class="time">12:18</span>
+          <button class="icon-btn" aria-label="Действия"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+        </div>
+        <div class="m-row">
+          <span class="dot" style="width:7px;height:7px;border-radius:50%;background:#334155"></span>
+          <div class="body"><div class="title">Идеи для роста</div><div class="sub">Помощник · chat</div></div>
+          <span class="time">11:05</span>
+          <button class="icon-btn" aria-label="Действия"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+        </div>
+        <div class="m-arch"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span>Архив</span><b>3</b><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+      </div>
+      <nav class="m-tabs">
+        <div class="m-tab"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Home</div>
+        <div class="m-tab active"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Chat</div>
+        <div class="m-tab"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Space</div>
+        <div class="m-tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>Profile</div>
+      </nav>
+    </div>
+  </div>
+
+  <script>
+    document.body.dataset.view = new URLSearchParams(location.search).get('view') || 'desktop';
+  </script>
+</body>
+</html>
