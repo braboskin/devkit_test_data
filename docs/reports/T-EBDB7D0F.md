@@ -4,15 +4,16 @@ type: report
 title: Отчёт T-EBDB7D0F
 task: T-EBDB7D0F
 status: final
-created_at: 2026-11-28T12:58:26.578Z
-updated_at: 2026-11-28T12:58:26.578Z
+created_at: 2026-11-28T13:10:03.454Z
+updated_at: 2026-11-28T13:10:03.454Z
 ---
 
 # Отчёт T-EBDB7D0F — Тосты ошибок и локальная панель уведомлений
 
-- Эпик: **E-47FF66EB** (Graphite v2), ТЗ `docs/tz/TZ-9E3B177B.md`, R1 и R0.1–R0.7.
+- Эпик: **E-47FF66EB** (Graphite v2), ТЗ `docs/tz/TZ-9E3B177B.md`, R1, R0.4 и R0.1–R0.7.
 - План: `plans/T-EBDB7D0F/v3.md`, статус **approved** (owner, 2026-11-27).
-- Ветка: `devkit/T-EBDB7D0F`, коммит `73040f63`.
+- Ветка: `devkit/T-EBDB7D0F`, коммиты: `73040f63` (основа) и `e320dfbb`
+  (R0.4: inline-ошибки только у форм).
 - База: `main` = `e5940e0b` (включает T-6BD45D6E: острова и мобильные табы).
 
 ## Что сделано
@@ -30,29 +31,33 @@ updated_at: 2026-11-28T12:58:26.578Z
    ошибка поднимает запись наверх. Валидация записей включает допустимый
    `kind`. Закрытая запись удаляется и не возвращается после перезагрузки;
    при недоступном `localStorage` (приватный режим, quota) состояние живёт в
-   памяти. Подписка на `storage` синхронизирует вкладки (закрытые записи не
-   воскресают, новые не теряются). Хук `useNotifications` на
-   `useSyncExternalStore`. Панель **не делает серверных запросов** (e2e: 0
-   запросов к `/api/notifications`).
+   памяти. Подписка на `storage` синхронизирует вкладки. Хук
+   `useNotifications` на `useSyncExternalStore`. Панель **не делает серверных
+   запросов** (e2e: 0 запросов к `/api/notifications`).
 3. **Колокольчик и панель** (`web/src/shared/ui/notifications.tsx`): счётчик,
    `aria-expanded`, `aria-live` для счётчика; панель-остров (тип, заголовок,
    текст, относительное время), «Прочитать все», закрытие записи, пустое
    состояние. Панель рендерится порталом в `body` (иначе `backdrop-filter`
-   острова ломал `position: fixed` на мобильном). Закрытие по Esc (с возвратом
-   фокуса на колокольчик), по X (с возвратом фокуса), по клику вне; после
-   «Прочитать все» фокус остаётся в панели. На мобильном колокольчик — в
-   верхней панели рядом с поиском; на табе Profile остаётся счётчик.
+   острова ломал `position: fixed`). Закрытие по Esc/X с возвратом фокуса на
+   колокольчик, по клику вне; после «Прочитать все» фокус остаётся в панели.
+   На мобильном колокольчик — в верхней панели рядом с поиском; на табе Profile
+   остаётся счётчик.
 4. **Централизация** (`web/src/shared/api/index.ts`): `api()` при ошибке
    (сеть/не-2xx, кроме 401) добавляет ровно один тост и одну локальную запись.
    `chatStream` (SSE) тоже сообщает об ошибках централизованно: сеть, не-2xx,
    обрыв потока, событие SSE `error`; `AbortError` (кнопка «Стоп») ошибкой не
    считается. Явный «тихий» режим `{ silent: true }` для первичной проверки
    сессии/профиля, фона, выхода и поиска в палитре.
-5. **Попутно найдены и исправлены** два дефекта в URL, ломавших запросы:
+5. **R0.4: inline-ошибки только у форм.** `ErrorNote` без флага `form` больше
+   ничего не рисует (комментарий в компоненте); флаг добавлен всем форменным
+   вызовам (SetupWizard, логин, формы задач/проектов/сфер/людей/настроек/
+   развития/профиля/поиска). Ошибки загрузки и действий остаются тостом и в
+   локальной панели.
+6. **Попутно найдены и исправлены** дефекты URL, ломавшие запросы:
    `/api/events?…` и `/api/search?…` дублировали `?` (`??from=…`), из-за чего
    API отвечал 422; `query()` уже добавляет `?`. Исправлено в
    `shared/api/index.ts` и `SearchOverlay.tsx`, добавлен e2e на поиск в палитре.
-6. **e2e**: `web/e2e/notifications.spec.ts` — 10 сценариев: один тост и одна
+7. **e2e**: `web/e2e/notifications.spec.ts` — 10 сценариев: один тост и одна
    запись при параллельных ошибках, «Прочитать все», закрытие записи без
    возврата после перезагрузки, Esc, приватный режим, отсутствие перекрытия
    композера чата, ошибка отправки в чате, лимит 50, битый localStorage,
@@ -65,36 +70,37 @@ updated_at: 2026-11-28T12:58:26.578Z
 | Файл | Что |
 | --- | --- |
 | `web/src/shared/lib/notify.ts` | хранилище (версия, лимит 50, дедуп, storage-синхронизация) и очередь тостов |
-| `web/src/shared/ui/toast.tsx` | ToastProvider/Host, `useToast` на новой очереди, z-index выше модалок |
+| `web/src/shared/ui/toast.tsx` | ToastProvider/Host, `useToast`, z-index выше модалок |
 | `web/src/shared/ui/notifications.tsx` | колокольчик, счётчик, панель-портал, «Прочитать все», фокус |
-| `web/src/shared/ui/index.tsx` | экспорт `NotificationBell` |
+| `web/src/shared/ui/index.tsx` | экспорт `NotificationBell`, `ErrorNote` только с `form` |
 | `web/src/shared/api/index.ts` | `ApiOptions.silent`, централизованные тосты в `api()` и `chatStream`, фикс `?` в поиске |
 | `web/src/app/App.tsx` | тихие фоновые вызовы, очистка уведомлений при выходе |
 | `web/src/app/AppShell.tsx` | колокольчик, мобильный остров с колокольчиком, локальный счётчик |
 | `web/src/app/SearchOverlay.tsx` | тихий вызов поиска, фикс `?` |
+| `web/src/app/SetupWizard.tsx`, `web/src/pages/**` | `form` у форменных `ErrorNote` (R0.4) |
 | `web/e2e/notifications.spec.ts` | 10 сценариев R1 |
 | `web/e2e/shell.spec.ts` | мобильный колокольчик/панель, поиск в палитре |
 | `web/e2e/a11y.spec.ts` | axe: тост+панель, мобильная оболочка |
 | `web/e2e/chat-composer.spec.ts`, `chat-features.spec.ts` | мок стрима обрывается по signal (стабильность) |
 
-Diff: `git -C repo/atlas show --stat 73040f63`.
+Diff: `git -C repo/atlas diff e5940e0b..e320dfbb --stat` — 28 файлов, +1395/−178.
 
 ## Проверки
 
-Профиль, code-sha `e2fc80de` = sha256("atlas:73040f63…"):
+Профиль, code-sha `2735a487` = sha256("atlas:e320dfbb…"):
 
 | Проверка | id | Результат |
 | --- | --- | --- |
-| web-build | CH-395879884cda | passed — `npm run build` |
-| typecheck-web | CH-1c65fa353a8c | passed — `tsc --noEmit` |
-| lint-web | CH-2ae0c22a74f7 | passed — `eslint .` |
-| arch-web | CH-a3078a1d72ba | passed — `steiger ./src` |
-| e2e | CH-ffe428c30e1c | passed — 33 passed (22.7 s) |
-| a11y | CH-5ec71a92a209 | passed — 12 passed (17.6 s), axe 0 |
-| unit-tests | CH-8fe97d36cc10 | passed — Ran 468 tests, OK |
-| lint-python | CH-31a10c7ea497 | passed — ruff check + format |
-| typecheck-python | CH-7cb15f90eb21 | passed — mypy |
-| arch-python | CH-992223946ccf | passed — тест архитектуры |
+| web-build | CH-db601885388d | passed — `npm run build` |
+| typecheck-web | CH-3248adbcb8ef | passed — `tsc --noEmit` |
+| lint-web | CH-30b71b7e7017 | passed — `eslint .` |
+| arch-web | CH-2679f67e3db1 | passed — `steiger ./src` |
+| e2e | CH-eb6dbf571a37 | passed — 33 passed (24.9 s) |
+| a11y | CH-fd22aa43cd12 | passed — 12 passed (17.6 s), axe 0 |
+| unit-tests | CH-349b36c18967 | passed — Ran 468 tests, OK |
+| lint-python | CH-6141445e93ac | passed — ruff check + format |
+| typecheck-python | CH-283735fd7393 | passed — mypy |
+| arch-python | CH-695f6633b96a | passed — тест архитектуры |
 
 Скриншоты: `.tmp/design/out/a2-notifications-dark.png`, `a2-notifications-light.png`,
 `a2-chat-toast.png`, `a2-mobile-toast.png`, `a2-mobile-notifications.png`,
@@ -102,22 +108,21 @@ Diff: `git -C repo/atlas show --stat 73040f63`.
 
 ## Риски
 
-1. **Inline `ErrorNote` на страницах остаётся** для ошибок загрузки (R0.4
-   требует inline только у форм). Централизованный тост уже даёт видимую
-   обратную связь; удаление `ErrorNote` из десятков страниц — кросс-страничная
-   задача вне scope плана. Нужно решение владельца (waive или отдельная задача).
-2. **«Тихий» режим не применён к локальным catch на страницах**:
+1. **«Тихий» режим не применён к локальным catch на страницах**:
    `Calendar.tsx` (`window.alert`), `ProjectPage.tsx` и `Chat.tsx`
    (`toast.error`) после `api()`. Для одной ошибки будет тост + локальное
    сообщение; тост дедуплицирован по тексту, но native alert в календаре —
-   лишний. Это файлы задач `T-E12FC73C`, `T-20ECAACF`, `T-0D6BFC5A` — включаю
-   в их брифы; в A2 не расширяю scope.
-3. Удалён серверный опрос `/api/notifications` для бейджа: по R1.3 колокольчик
+   лишний. Это файлы задач `T-E12FC73C`, `T-20ECAACF`, `T-0D6BFC5A` — включено
+   в их брифы; в A2 scope не расширялся.
+2. Удалён серверный опрос `/api/notifications` для бейджа: по R1.3 колокольчик
    показывает локальную панель; серверная страница «Уведомления» остаётся
    доступной из меню профиля и страницы «Профиль».
-4. `localStorage` лимит 50 записей: старые вытесняются; синхронизация вкладок
-   событийная (гонка «запись в двух вкладках одновременно» теоретически может
+3. `localStorage` лимит 50 записей: старые вытесняются; синхронизация вкладок
+   событийная (одновременная запись в двух вкладках теоретически может
    потерять одну запись).
+4. `ErrorNote` для не-форменных путей остался в JSX и рендерит `null`; это
+   осознанно минимальный diff (R0.4 закрыт по поведению), при следующей правке
+   этих страниц вызовы можно удалить.
 
 ## Что не проверено
 

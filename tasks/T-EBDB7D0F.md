@@ -28,7 +28,7 @@ plan_version: 3
 report: docs/reports/T-EBDB7D0F.md
 assignee: owner
 created_at: 2026-11-27T21:18:18.802Z
-updated_at: 2026-11-28T13:09:18.405Z
+updated_at: 2026-11-28T13:10:03.454Z
 ---
 
 # Тосты ошибок и локальная панель уведомлений (без серверного хранения)
