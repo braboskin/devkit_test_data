@@ -3,7 +3,7 @@ id: T-E12FC73C
 project: atlas
 epic: E-47FF66EB
 title: "Календарь: показ событий и кнопка добавления рядом с «Сегодня»"
-status: planned
+status: in_progress
 type: feature
 size: M
 priority: medium
@@ -28,9 +28,9 @@ verification:
 depends_on: []
 plan_version: 2
 report: docs/reports/T-E12FC73C.md
-assignee: null
+assignee: agent
 created_at: 2026-11-27T21:18:19.616Z
-updated_at: 2026-11-28T13:19:24.478Z
+updated_at: 2026-11-28T13:19:25.328Z
 ---
 
 # Календарь: показ событий и кнопка добавления рядом с «Сегодня»
