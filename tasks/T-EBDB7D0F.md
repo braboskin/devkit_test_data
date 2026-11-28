@@ -28,7 +28,7 @@ plan_version: 3
 report: docs/reports/T-EBDB7D0F.md
 assignee: agent
 created_at: 2026-11-27T21:18:18.802Z
-updated_at: 2026-11-28T12:34:31.959Z
+updated_at: 2026-11-28T12:58:26.578Z
 ---
 
 # Тосты ошибок и локальная панель уведомлений (без серверного хранения)
