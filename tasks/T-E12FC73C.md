@@ -30,7 +30,7 @@ plan_version: 2
 report: docs/reports/T-E12FC73C.md
 assignee: agent
 created_at: 2026-11-27T21:18:19.616Z
-updated_at: 2026-11-28T13:19:25.328Z
+updated_at: 2026-11-28T13:29:12.391Z
 ---
 
 # Календарь: показ событий и кнопка добавления рядом с «Сегодня»
