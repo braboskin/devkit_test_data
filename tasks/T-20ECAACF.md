@@ -3,7 +3,7 @@ id: T-20ECAACF
 project: atlas
 epic: E-47FF66EB
 title: "Проекты: дерево по сферам с колонковыми фильтрами и сортировкой"
-status: needs_review
+status: done
 type: feature
 size: L
 priority: medium
@@ -27,7 +27,7 @@ plan_version: 2
 report: docs/reports/T-20ECAACF.md
 assignee: owner
 created_at: 2026-11-27T21:18:19.247Z
-updated_at: 2026-11-28T15:08:44.556Z
+updated_at: 2026-11-28T15:09:08.233Z
 ---
 
 # Проекты: дерево по сферам с колонковыми фильтрами и сортировкой
