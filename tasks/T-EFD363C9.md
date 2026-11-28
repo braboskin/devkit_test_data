@@ -32,7 +32,7 @@ plan_version: 3
 report: docs/reports/T-EFD363C9.md
 assignee: agent
 created_at: 2026-11-28T18:16:26.019Z
-updated_at: 2026-11-28T20:14:14.639Z
+updated_at: 2026-11-28T20:35:51.777Z
 ---
 
 # Чат в стиле DSH: закрепление, архив, поиск, агент, композер и статистика

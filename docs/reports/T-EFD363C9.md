@@ -4,6 +4,16 @@ type: report
 title: Отчёт T-EFD363C9
 task: T-EFD363C9
 status: final
+created_at: 2026-11-28T20:35:51.777Z
+updated_at: 2026-11-28T20:35:51.777Z
+---
+
+---
+id: R-32b8279fe6
+type: report
+title: Отчёт T-EFD363C9
+task: T-EFD363C9
+status: final
 created_at: 2026-11-28T20:14:14.140Z
 updated_at: 2026-11-28T20:14:14.140Z
 ---
@@ -11,7 +21,7 @@ updated_at: 2026-11-28T20:14:14.140Z
 # Отчёт T-EFD363C9 — чат в стиле DSH Desktop
 
 - Эпик: **E-710FC7ED**; план v3 принят владельцем.
-- Ветка: `devkit/T-EFD363C9`, коммит `4cfb9d19`.
+- Ветка: `devkit/T-EFD363C9`, коммит `6211282f`.
 - База: `main` = `2b8944a5`.
 
 ## Что сделано
@@ -74,20 +84,20 @@ updated_at: 2026-11-28T20:14:14.140Z
 
 ## Проверки
 
-Code-sha `b89906c5` = sha256("atlas:4cfb9d19…"):
+Code-sha `44433ce2` = sha256("atlas:6211282f…"):
 
 | Проверка | id | Результат |
 | --- | --- | --- |
-| web-build | CH-2fa9fcdb1de8 | passed |
-| typecheck-web | CH-37c15346593d | passed |
-| lint-web | CH-7a6db3fa9300 | passed (eslint + prettier) |
-| arch-web | CH-7928643df449 | passed |
-| e2e | CH-8fa9898a2472 | 67 passed (1.2 m) |
-| a11y | CH-e1d2e868216d | 21 passed (29.2 s) |
-| unit-tests | CH-d47cd437366b | 472 tests OK |
-| lint-python | CH-ed6ade3e74dc | passed |
-| typecheck-python | CH-b9ecdd1fc528 | passed |
-| arch-python | CH-4ebe41717a6a | passed |
+| web-build | CH-7862ef1d2776 | passed |
+| typecheck-web | CH-a71f612ce34c | passed |
+| lint-web | CH-a17fba0f6aa1 | passed (eslint + prettier) |
+| arch-web | CH-9778b8f3219b | passed |
+| e2e | CH-de76612c2072 | 67 passed (1.2 m) |
+| a11y | CH-b7b8f28fa082 | 21 passed (29.2 s) |
+| unit-tests | CH-1b58ef846a49 | 472 tests OK |
+| lint-python | CH-1bc1c8082de2 | passed |
+| typecheck-python | CH-3e42ed6d202c | passed |
+| arch-python | CH-ad8bc2b6d2c4 | passed |
 
 ## Риски
 
