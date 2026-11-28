@@ -4,6 +4,16 @@ type: report
 title: Отчёт T-20ECAACF
 task: T-20ECAACF
 status: final
+created_at: 2026-11-28T15:08:44.056Z
+updated_at: 2026-11-28T15:08:44.056Z
+---
+
+---
+id: R-7a1a077c08
+type: report
+title: Отчёт T-20ECAACF
+task: T-20ECAACF
+status: final
 created_at: 2026-11-28T14:47:29.167Z
 updated_at: 2026-11-28T14:47:29.167Z
 ---
@@ -12,7 +22,7 @@ updated_at: 2026-11-28T14:47:29.167Z
 
 - Эпик: **E-47FF66EB** (Graphite v2), ТЗ `docs/tz/TZ-9E3B177B.md`, R2 и R0.1–R0.7.
 - План: `plans/T-20ECAACF/v2.md`, статус **approved** (owner, 2026-11-27).
-- Ветка: `devkit/T-20ECAACF`, коммит `799148ba`.
+- Ветка: `devkit/T-20ECAACF`, коммит `57697d6c`.
 - База: `main` = `d7c9f8bc` (T-6BD45D6E, T-EBDB7D0F, T-E12FC73C влиты).
 
 ## Что сделано
@@ -63,24 +73,24 @@ updated_at: 2026-11-28T14:47:29.167Z
 | `web/e2e/projects-tree.spec.ts` | 6 e2e-сценариев R2 |
 | `web/e2e/a11y.spec.ts` | axe для `/projects` |
 
-Diff: `git -C repo/atlas show --stat 799148ba` — 6 файлов, +~1150/−80.
+Diff: `git -C repo/atlas show --stat 57697d6c` — 7 файлов, +~1200/−90.
 
 ## Проверки
 
-Профиль, code-sha `e5d81828` = sha256("atlas:799148ba…"):
+Профиль, code-sha `e7cf02c9` = sha256("atlas:57697d6c…"):
 
 | Проверка | id | Результат |
 | --- | --- | --- |
-| web-build | CH-f55c9211786a | passed — `npm run build` |
-| typecheck-web | CH-d7cd9366f390 | passed — `tsc --noEmit` |
-| lint-web | CH-c8ed3cecd3bd | passed — `eslint .` |
-| arch-web | CH-acca5eec6e88 | passed — `steiger` |
-| e2e | CH-d8a47587624d | passed — 45 passed (36.4 s) |
-| a11y | CH-2133de369d05 | passed — 13 passed (18.7 s) |
-| unit-tests | CH-11be98e886b4 | passed — 468 tests |
-| lint-python | CH-fca89d2757e3 | passed |
-| typecheck-python | CH-aeaf2daa32b7 | passed |
-| arch-python | CH-71577c2a2d00 | passed |
+| web-build | CH-d1cfb4019960 | passed — `npm run build` |
+| typecheck-web | CH-7aa53b207273 | passed — `tsc --noEmit` |
+| lint-web | CH-672f6b932572 | passed — `eslint .` |
+| arch-web | CH-a45b9a3e00ae | passed — `steiger` |
+| e2e | CH-529cb4af5615 | passed — 47 passed (37.1 s) |
+| a11y | CH-c5027e5baac8 | passed — 15 passed (21.5 s) |
+| unit-tests | CH-83775b82731a | passed — 468 tests |
+| lint-python | CH-5e7c9ec1f131 | passed |
+| typecheck-python | CH-d58b230e75ce | passed |
+| arch-python | CH-a9f0cfaee0ee | passed |
 
 Скриншоты: `.tmp/design/out/r2-projects-dark.png`,
 `r2-projects-light.png`, `r2-projects-dark-filter.png`,
@@ -98,6 +108,33 @@ Diff: `git -C repo/atlas show --stat 799148ba` — 6 файлов, +~1150/−80.
    O(n); серверный агрегат можно добавить отдельно.
 4. На мобильной ширине таблица скроллится горизонтально внутри панели
    (min-width 620): шапка и строки не ломаются; меню фильтра остаётся в экране.
+
+## Независимая проверка (скептик)
+
+Скептик нашёл 2 блокера, оба исправлены в `57697d6c`:
+
+- **B3.** Поиск без результатов прятал поле поиска: Dataset рендерился только
+  при `visible.length > 0`. Теперь Dataset смонтирован всегда (при наличии
+  проектов), `empty` показывает «Ничего не найдено» с кнопкой «Очистить
+  поиск» / «Всё скрыто фильтром» с «Сбросить фильтр», тулбар с поиском остаётся.
+- **B4.** Фокус не входил в меню фильтра: добавлен `useEffect` + `requestAnimationFrame`
+  на первый контрол меню, Esc закрывает и возвращает фокус на кнопку-триггер.
+  e2e проверяет Tab/Enter/Esc и disabled «Сбросить».
+
+Также закрыты minor: автоматическая сортировка перенесена в Dataset (раньше
+`sortValue` был только флагом), `aria-controls` не ссылается на отсутствующий
+id у свёрнутой группы, отменённые задачи исключены из прогресса, удалён мёртвый
+`TableLink`, «Сбросить» не пишет `statusMode=show` при пустом фильтре.
+Добавлены axe-кейсы `/projects` в тёмной теме и на 390 px (15 a11y).
+
+**Отклонение от плана:** план v2 шаг 1 предполагал `TreeList`; по прямому
+требованию владельца дерево вынесено в `Dataset` и строки сгруппированы своим
+disclosure-списком (кнопка с `aria-expanded`), иначе колонки не выравнивались.
+`TreeList` не изменялся, регрессий Файлов/Сферы/ProjectPage нет.
+
+**Ограничение:** шапка оформлена как `role="table"` с одной строкой заголовков
+(`aria-sort` по R2.2), строки данных — disclosure-список, а не ячейки таблицы.
+AT объявляет только заголовки; axe serious/critical — 0.
 
 ## Что не проверено
 
