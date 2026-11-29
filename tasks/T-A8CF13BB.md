@@ -19,11 +19,11 @@ verification:
   - e2e
   - a11y
 depends_on: []
-plan_version: 3
+plan_version: 4
 report: docs/reports/T-A8CF13BB.md
 assignee: owner
 created_at: 2026-11-29T14:24:40.531Z
-updated_at: 2026-11-29T19:49:47.449Z
+updated_at: 2026-11-29T19:53:05.785Z
 ---
 
 # Сферы: список и страница сферы — сводка, проекты, задачи
