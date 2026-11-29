@@ -23,7 +23,7 @@ plan_version: 4
 report: docs/reports/T-A8CF13BB.md
 assignee: owner
 created_at: 2026-11-29T14:24:40.531Z
-updated_at: 2026-11-29T20:03:12.590Z
+updated_at: 2026-11-29T20:24:14.867Z
 ---
 
 # Сферы: список и страница сферы — сводка, проекты, задачи
