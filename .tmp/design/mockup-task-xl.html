@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Atlas — задача XL: датасет проекта и страница задачи</title>
+<style>
+  :root {
+    --bg0: #06070a; --bg1: #0d1016;
+    --surface: rgba(22, 25, 31, 0.55);
+    --raised: rgba(30, 34, 41, 0.92);
+    --sunken: rgba(8, 9, 12, 0.9);
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #e6e8eb; --muted: #98a2b3; --faint: #6b7280;
+    --accent: #3b82f6; --accent-soft: rgba(59, 130, 246, 0.16); --on-accent: #fff;
+    --ok: #34d399; --warn: #fbbf24; --danger: #f87171;
+    --island: rgba(13, 15, 19, 0.66);
+    --island-hi: rgba(255, 255, 255, 0.03);
+    --island-shadow: 0 18px 44px rgba(0, 0, 0, 0.5), 0 2px 0 rgba(255, 255, 255, 0.04) inset;
+    --cols: 260px 120px 130px 110px 110px 120px 170px 130px 150px 150px 180px 170px 110px 110px 60px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(60% 45% at 82% -8%, rgba(59, 130, 246, 0.16), transparent 68%),
+      radial-gradient(45% 40% at 6% 110%, rgba(59, 130, 246, 0.08), transparent 70%),
+      linear-gradient(180deg, var(--bg0), var(--bg1));
+    background-attachment: fixed;
+    color: var(--text);
+    font: 400 14px/1.45 "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+  }
+  .page { display: none; min-height: 100%; }
+  .page.active { display: block; }
+  body.resizing { user-select: none; cursor: col-resize; }
+  body.resizing * { cursor: col-resize !important; }
+
+  /* shell */
+  .shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; min-height: 100vh; padding: 14px; }
+  .side {
+    position: sticky; top: 14px; height: calc(100vh - 28px); overflow: hidden;
+    display: flex; flex-direction: column; gap: 3px; padding: 14px 12px;
+    background: var(--island); border: 1px solid var(--border); border-radius: 22px;
+    box-shadow: var(--island-shadow); backdrop-filter: blur(26px) saturate(140%);
+  }
+  .side::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(180deg, var(--island-hi), transparent 42%); }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; }
+  .logo { width: 32px; height: 32px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(160deg, #3b82f6, #1d4ed8); font-weight: 700; color: #fff; }
+  .brand b { font-size: 16px; font-weight: 600; }
+  .navlabel { padding: 10px 12px 4px; color: var(--faint); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+  .nav-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px; border-radius: 12px;
+    color: var(--muted); font-size: 13.5px; text-decoration: none; }
+  .nav-item.active { color: var(--text); background: var(--accent-soft); box-shadow: inset 2px 0 var(--accent); }
+  .nav-item .cnt { margin-left: auto; font-size: 11px; color: var(--faint); }
+  .side-foot { margin-top: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px;
+    background: rgba(10, 12, 16, .5); }
+  .side-foot b { display: block; font-size: 12px; }
+  .side-foot span { color: var(--muted); font-size: 11px; }
+
+  .main { min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 2px 2px 18px; }
+  .eyebrow { color: var(--faint); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; }
+  h1 { margin: 4px 0 4px; font-size: 30px; line-height: 1.1; font-weight: 600; letter-spacing: -0.01em; }
+  .lead { margin: 0; color: var(--muted); font-size: 13px; }
+  .head { display: flex; align-items: flex-end; gap: 18px; }
+  .head .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .breadcrumbs { display: flex; gap: 8px; align-items: center; color: var(--faint); font-size: 12px; }
+  .breadcrumbs a { color: var(--muted); text-decoration: none; }
+  .breadcrumbs .sep { color: var(--faint); }
+  .btn { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 11px;
+    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 500; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .btn.danger { border-color: rgba(248,113,113,.35); color: var(--danger); background: rgba(248,113,113,.08); }
+  .btn .plus { font-size: 16px; line-height: 1; margin-top: -1px; }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    box-shadow: var(--island-shadow); backdrop-filter: blur(18px) saturate(150%); }
+  .summary { display: flex; align-items: center; gap: 22px; padding: 14px 18px; }
+  .ring { width: 64px; height: 64px; flex: none; }
+  .ring text { fill: var(--text); font-size: 13px; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(90px, 1fr)); gap: 10px; flex: 1; }
+  .stat { display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; border: 1px solid var(--border);
+    border-radius: 12px; background: var(--sunken); }
+  .stat b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 11.5px; }
+
+  .tabs { display: flex; align-items: center; gap: 4px; }
+  .tab { height: 32px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 10px;
+    color: var(--muted); font-size: 12.5px; border: 1px solid transparent; }
+  .tab.active { color: var(--text); background: var(--surface); border-color: var(--border); }
+  .tab-note { margin-left: auto; color: var(--faint); font-size: 11.5px; }
+
+  /* dataset */
+  .ds-panel { position: relative; }
+  .toolbar { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .searchbox { display: flex; align-items: center; gap: 8px; width: 290px; height: 34px; padding: 0 12px;
+    border-radius: 11px; border: 1px solid var(--border); background: var(--sunken); color: var(--faint); font-size: 12.5px; }
+  .toolbar .summary-text { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .toolbar .toolbar-note { color: var(--faint); font-size: 11px; white-space: nowrap; }
+  .toolbar .spacer { flex: 1; }
+  .select-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 11px;
+    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-size: 12.5px; }
+  .select-btn .lbl { color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+  .select-btn .chev { color: var(--muted); font-size: 10px; }
+
+  .ds { overflow-x: auto; border-radius: 0 0 18px 18px; scrollbar-width: thin; }
+  .ds-inner { min-width: calc(260px + 120px + 130px + 110px + 110px + 120px + 170px + 130px + 150px + 150px + 180px + 170px + 110px + 110px + 60px + 14 * 8px + 20px); }
+  .ds-head, .ds-row { display: grid; grid-template-columns: var(--cols); gap: 8px; align-items: center; padding: 0 10px; }
+  .ds-head { height: 42px; color: var(--faint); font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+  .th { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; }
+  .th .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .th .ico { flex: none; color: var(--faint); display: inline-flex; }
+  .th .ico.sort { font-size: 10px; }
+  .th .filter { margin-left: auto; flex: none; color: var(--muted); display: inline-flex; }
+  .th .filter.on { color: var(--accent); }
+  .resizer { position: absolute; top: -8px; bottom: -8px; right: -5px; width: 10px; cursor: col-resize; z-index: 3; }
+  .resizer::after { content: ""; position: absolute; top: 10px; bottom: 10px; left: 4px; width: 2px; border-radius: 2px;
+    background: transparent; transition: background 120ms ease; }
+  .resizer:hover::after, .resizer.active::after { background: var(--accent); }
+  .resize-hint { position: absolute; z-index: 6; top: 44px; left: 238px; width: 250px; padding: 8px 10px;
+    border: 1px solid var(--border-strong); border-radius: 10px; background: rgba(26, 30, 36, .98);
+    color: var(--muted); font-size: 11px; line-height: 1.35; box-shadow: 0 18px 40px rgba(0,0,0,.5); }
+  .resize-hint b { color: var(--text); font-weight: 600; }
+  .resize-hint::before { content: ""; position: absolute; top: -5px; left: 12px; width: 8px; height: 8px;
+    transform: rotate(45deg); background: rgba(26,30,36,.98); border-left: 1px solid var(--border-strong); border-top: 1px solid var(--border-strong); }
+
+  .grp { display: flex; align-items: center; gap: 8px; padding: 12px 10px 6px; font-size: 12.5px; font-weight: 600; }
+  .grp .chev { color: var(--muted); font-size: 10px; }
+  .grp .cnt { color: var(--muted); font-weight: 400; }
+  .ds-row { min-height: 44px; border-top: 1px solid var(--border); font-size: 12.5px; }
+  .ds-row:hover { background: rgba(255,255,255,.025); }
+  .cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .cell.muted { color: var(--muted); }
+  .cell.faint { color: var(--faint); }
+  .cell a { color: var(--text); text-decoration: none; font-weight: 500; }
+  .cell a:hover { color: var(--accent); }
+  .cell .sub { color: var(--muted); font-size: 11.5px; }
+  .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px;
+    border: 1px solid transparent; font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .tag.neutral { background: rgba(255,255,255,.07); color: var(--muted); }
+  .tag.info { background: var(--accent-soft); color: #bfdbfe; }
+  .tag.ok { background: rgba(52,211,153,.14); color: var(--ok); }
+  .tag.warn { background: rgba(251,191,36,.14); color: var(--warn); }
+  .tag.danger { background: rgba(248,113,113,.14); color: var(--danger); }
+  .chips { display: flex; gap: 4px; overflow: hidden; }
+  .chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px;
+    background: var(--sunken); border: 1px solid var(--border); color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+  .chip.lock { color: var(--warn); border-color: rgba(251,191,36,.28); }
+  .chip.more { color: var(--faint); }
+  .prog { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .prog .bar { flex: 1; height: 5px; border-radius: 999px; background: var(--sunken); overflow: hidden; }
+  .prog .bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+  .prog span { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .people { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
+  .avatar { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center;
+    background: linear-gradient(160deg, #475569, #1f2937); color: var(--text); font-size: 10px; font-weight: 600; }
+  .people .name { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .sphere-cell { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .repeat { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+  .sort-ico { display: inline-flex; flex-direction: column; gap: 1px; line-height: 0; }
+  .sort-ico i { width: 0; height: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; }
+  .sort-ico i.up { border-bottom: 4px solid currentColor; }
+  .sort-ico i.down { border-top: 4px solid currentColor; }
+  .sort-ico.on { color: var(--accent); }
+
+  /* group popover */
+  .group-wrap { position: relative; }
+  .group-pop { display: none; position: absolute; top: 42px; right: 0; width: 380px; z-index: 20;
+    padding: 10px; border: 1px solid var(--border-strong); border-radius: 16px;
+    background: rgba(26, 30, 36, .98); box-shadow: 0 26px 60px rgba(0,0,0,.55); }
+  body.show-group .group-pop { display: block; }
+  .group-pop h4 { margin: 2px 6px 8px; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+  .group-opt { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: 9px; font-size: 12.5px; }
+  .group-opt:hover { background: var(--hover, rgba(255,255,255,.06)); }
+  .group-opt .radio { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--border-strong); flex: none; }
+  .group-opt.on .radio { border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--bg1); background: var(--accent); }
+  .group-opt .hint { margin-left: auto; color: var(--faint); font-size: 10.5px; text-align: right; max-width: 170px; }
+  .group-foot { margin-top: 8px; padding: 8px 8px 2px; border-top: 1px solid var(--border); color: var(--faint); font-size: 10.5px; line-height: 1.4; }
+
+  /* task page */
+  .task-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr); gap: 14px; align-items: start; }
+  .card { padding: 16px 18px; }
+  .card + .card { margin-top: 14px; }
+  .card h3 { margin: 0 0 10px; font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .task-title { margin: 6px 0 8px; font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .badges .tag { height: 24px; padding: 0 10px; font-size: 11.5px; }
+  .meta-line { color: var(--muted); font-size: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .meta-line a { color: var(--muted); }
+  .desc { margin: 0; color: var(--text); font-size: 13.5px; line-height: 1.6; }
+  .kv { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 10px 16px; margin: 0; font-size: 13px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; min-width: 0; }
+  .kv a { color: var(--text); text-decoration: none; }
+  .dates { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+  .datebox { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--sunken); }
+  .datebox span { display: block; color: var(--faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; }
+  .datebox b { display: block; margin-top: 3px; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .datebox b.over { color: var(--danger); }
+  .big-prog { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .big-prog .bar { flex: 1; height: 8px; border-radius: 999px; background: var(--sunken); overflow: hidden; }
+  .big-prog .bar i { display: block; height: 100%; background: var(--accent); }
+  .big-prog b { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .list-row { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px;
+    border: 1px solid var(--border); border-radius: 11px; background: var(--sunken); font-size: 12.5px; }
+  .list-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list-row a { color: var(--text); text-decoration: none; }
+  .list-row .x { margin-left: auto; color: var(--faint); }
+  .person { display: flex; align-items: center; gap: 10px; min-height: 42px; }
+  .person .avatar { width: 30px; height: 30px; font-size: 12px; }
+  .person .grow { flex: 1; min-width: 0; }
+  .person .role { color: var(--muted); font-size: 11.5px; }
+  .person .x { color: var(--faint); }
+  .side-actions { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+
+  /* forms */
+  .form-card { padding: 18px; }
+  .form-card h3 { margin: 0 0 14px; font-size: 12px; color: var(--faint); letter-spacing: .08em; text-transform: uppercase; font-weight: 500; }
+  .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+  .form-grid .full { grid-column: 1 / -1; }
+  .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .field label { color: var(--muted); font-size: 11.5px; }
+  .field .req { color: var(--danger); }
+  .input, .select-input, .textarea { width: 100%; border: 1px solid var(--border-strong); border-radius: 10px;
+    background: var(--sunken); color: var(--text); font: inherit; font-size: 13px; }
+  .input, .select-input { height: 36px; padding: 0 11px; }
+  .textarea { min-height: 96px; padding: 10px 11px; resize: vertical; line-height: 1.5; }
+  .select-input { display: flex; align-items: center; justify-content: space-between; }
+  .select-input .v { color: var(--text); }
+  .select-input .chev { color: var(--muted); font-size: 10px; }
+  .field .hint { color: var(--faint); font-size: 10.5px; }
+  .form-actions { display: flex; align-items: center; gap: 8px; justify-content: flex-end;
+    padding: 14px 18px; border-top: 1px solid var(--border); position: sticky; bottom: 0;
+    background: linear-gradient(180deg, rgba(13,15,19,.2), rgba(13,15,19,.92)); border-radius: 0 0 18px 18px; }
+  .form-actions .note { margin-right: auto; color: var(--faint); font-size: 11px; }
+  .edit-badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px;
+    background: var(--accent-soft); color: #bfdbfe; font-size: 11px; }
+
+  /* modal */
+  .overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px;
+    background: rgba(0,0,0,.62); backdrop-filter: blur(6px); }
+  .modal { width: min(860px, calc(100vw - 40px)); max-height: 90vh; overflow: auto; border-radius: 22px;
+    border: 1px solid var(--border-strong); background: var(--raised); box-shadow: 0 40px 90px rgba(0,0,0,.65); }
+  .modal-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+  .modal-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+  .modal-head .sub { color: var(--muted); font-size: 12px; }
+  .modal-head .x { margin-left: auto; color: var(--faint); font-size: 20px; line-height: 1; }
+  .modal-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .modal-body .form-card { padding: 0; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
+  .prefill-note { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+    background: var(--accent-soft); color: #bfdbfe; font-size: 11.5px; }
+  .toast { position: fixed; right: 22px; bottom: 22px; z-index: 60; display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(52,211,153,.3);
+    background: rgba(16,24,21,.95); color: var(--ok); font-size: 12.5px; box-shadow: 0 18px 40px rgba(0,0,0,.5); }
+
+  /* demo nav */
+  .demo-nav { position: fixed; left: 14px; bottom: 14px; z-index: 100; display: flex; gap: 4px; padding: 6px;
+    border-radius: 14px; border: 1px solid var(--border-strong); background: rgba(13,15,19,.92);
+    box-shadow: 0 20px 44px rgba(0,0,0,.55); }
+  .demo-nav a { padding: 6px 10px; border-radius: 9px; color: var(--muted); font-size: 11px; text-decoration: none; }
+  .demo-nav a:hover { color: var(--text); background: var(--hover, rgba(255,255,255,.06)); }
+
+  @media (max-width: 1100px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .side { display: none; }
+    .head { flex-direction: column; align-items: flex-start; }
+    .head .actions { margin-left: 0; }
+    .task-grid { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: repeat(2, minmax(90px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<nav class="demo-nav">
+  <a href="#dataset">1 · Датасет</a>
+  <a href="#group">2 · Группировка</a>
+  <a href="#task">3 · Задача</a>
+  <a href="#edit">4 · Редактирование</a>
+  <a href="#create">5 · Создание</a>
+</nav>
+
+<!-- ============ 1–2. PROJECT DATASET ============ -->
+<section class="page" id="dataset">
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><div class="logo">A</div><b>Atlas</b></div>
+      <div class="navlabel">Навигация</div>
+      <a class="nav-item">Главная</a>
+      <a class="nav-item">Развитие</a>
+      <a class="nav-item">Чат</a>
+      <a class="nav-item">Календарь</a>
+      <div class="navlabel">Система</div>
+      <a class="nav-item">Сферы</a>
+      <a class="nav-item active">Проекты</a>
+      <a class="nav-item">Задачи <span class="cnt">12</span></a>
+      <a class="nav-item">Люди</a>
+      <a class="nav-item">Файлы</a>
+      <a class="nav-item">Поиск</a>
+      <a class="nav-item">Задания</a>
+      <div class="navlabel">Аккаунт</div>
+      <a class="nav-item">Настройки</a>
+      <a class="nav-item">Профиль</a>
+      <a class="nav-item">Space</a>
+      <div class="side-foot"><b>Здоровье</b><span>проект · 6 задач</span></div>
+    </aside>
+
+    <main class="main">
+      <div class="head">
+        <div>
+          <div class="eyebrow">Проект · Здоровье</div>
+          <h1>Здоровье</h1>
+          <p class="lead">Личный проект · срок 15.12.2026 · 6 задач</p>
+        </div>
+        <div class="actions">
+          <button class="btn">Все проекты</button>
+          <button class="btn">Изменить</button>
+          <button class="btn primary"><span class="plus">+</span> Добавить задачу</button>
+        </div>
+      </div>
+
+      <div class="panel summary">
+        <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="7"/>
+          <circle cx="32" cy="32" r="26" fill="none" stroke="var(--accent)" stroke-width="7"
+            stroke-linecap="round" stroke-dasharray="163" stroke-dashoffset="141"
+            transform="rotate(-90 32 32)"/>
+          <text x="32" y="36" text-anchor="middle">13%</text>
+        </svg>
+        <div class="stats">
+          <div class="stat"><b>1 / 6</b><span>Задачи</span></div>
+          <div class="stat"><b>2</b><span>Люди</span></div>
+          <div class="stat"><b>3</b><span>Файлы</span></div>
+          <div class="stat"><b>15.12.2026</b><span>Срок проекта</span></div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <span class="tab active">Список</span>
+        <span class="tab">Доска</span>
+        <span class="tab">Гант</span>
+        <span class="tab-note">Вид сохраняется в URL: ?view=list</span>
+      </div>
+
+      <div class="panel ds-panel">
+        <div class="toolbar">
+          <div class="searchbox">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+            Поиск по задачам
+          </div>
+          <span class="summary-text">Показано 6 из 6</span>
+          <span class="spacer"></span>
+          <span class="toolbar-note">↔ Ширины колонок сохраняются</span>
+          <div class="group-wrap">
+            <button class="select-btn"><span class="lbl">Группировка</span> Статус <span class="chev">▾</span></button>
+            <div class="group-pop">
+              <h4>Группировать по колонке</h4>
+              <div class="group-opt on"><span class="radio"></span> Статус <span class="hint">по значениям</span></div>
+              <div class="group-opt"><span class="radio"></span> Приоритет <span class="hint">по значениям</span></div>
+              <div class="group-opt"><span class="radio"></span> Сфера <span class="hint">по значениям</span></div>
+              <div class="group-opt"><span class="radio"></span> Родительская задача <span class="hint">по значению</span></div>
+              <div class="group-opt"><span class="radio"></span> Срок <span class="hint">просрочено / сегодня / неделя / месяц / позже / без срока</span></div>
+              <div class="group-opt"><span class="radio"></span> Начало <span class="hint">по месяцу</span></div>
+              <div class="group-opt"><span class="radio"></span> Теги <span class="hint">по тегу; задача может попасть в несколько групп</span></div>
+              <div class="group-opt"><span class="radio"></span> Люди <span class="hint">по человеку; задача в группах всех связанных</span></div>
+              <div class="group-opt"><span class="radio"></span> Блокируется <span class="hint">есть / нет</span></div>
+              <div class="group-opt"><span class="radio"></span> Без группировки</div>
+              <div class="group-foot">Способ группировки выбирается по типу колонки: значение, период, тег или человек. Состояние — в URL (<code>group=status</code>) и переживает перезагрузку.</div>
+            </div>
+          </div>
+          <button class="btn ghost">Сбросить ширины</button>
+        </div>
+
+        <div class="ds">
+          <div class="ds-inner">
+            <div class="ds-head">
+              <div class="th"><span class="label">Задача</span><span class="ico sort"><span class="sort-ico"><i class="up"></i><i class="down"></i></span></span><span class="resizer active" title="Потяни — ширина. Двойной клик — сброс"></span></div>
+              <div class="th"><span class="label">Статус</span><span class="filter"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Приоритет</span><span class="ico sort"><span class="sort-ico on"><i class="up"></i><i class="down"></i></span></span><span class="filter on"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Начало</span><span class="ico sort"><span class="sort-ico"><i class="up"></i><i class="down"></i></span></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Срок</span><span class="ico sort"><span class="sort-ico"><i class="up"></i><i class="down"></i></span></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Прогресс</span><span class="ico sort"><span class="sort-ico"><i class="up"></i><i class="down"></i></span></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Родитель</span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Сфера</span><span class="filter"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Повторение</span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Теги</span><span class="filter"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Блокируется</span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Люди</span><span class="filter"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Создана</span><span class="ico sort"><span class="sort-ico"><i class="up"></i><i class="down"></i></span></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">Обновлена</span><span class="ico sort"><span class="sort-ico"><i class="up"></i><i class="down"></i></span></span><span class="resizer"></span></div>
+              <div class="th"><span class="label">ID</span><span class="resizer"></span></div>
+            </div>
+
+            <div class="grp"><span class="chev">▾</span> К выполнению <span class="cnt">(3)</span></div>
+            <div class="ds-row">
+              <div class="cell"><a href="#task">Сдать общий анализ крови</a></div>
+              <div class="cell"><span class="tag neutral">К выполнению</span></div>
+              <div class="cell"><span class="tag danger">Высокий</span></div>
+              <div class="cell muted">18.11.2026</div>
+              <div class="cell muted">23.11.2026</div>
+              <div class="cell"><div class="prog"><div class="bar"><i style="width:60%"></i></div><span>60%</span></div></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><span class="sphere-cell"><span class="dot" style="background:#34d399"></span>Здоровье</span></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><div class="chips"><span class="chip">анализы</span></div></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><div class="people"><span class="avatar">А</span><span class="name">Алиса</span></div></div>
+              <div class="cell muted">10.11.2026</div>
+              <div class="cell muted">22.11.2026</div>
+              <div class="cell faint">#12</div>
+            </div>
+            <div class="ds-row">
+              <div class="cell"><a href="#task">ЭКГ и УЗИ</a></div>
+              <div class="cell"><span class="tag neutral">К выполнению</span></div>
+              <div class="cell"><span class="tag warn">Средний</span></div>
+              <div class="cell muted">20.11.2026</div>
+              <div class="cell muted">25.11.2026</div>
+              <div class="cell"><div class="prog"><div class="bar"><i style="width:20%"></i></div><span>20%</span></div></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><span class="sphere-cell"><span class="dot" style="background:#34d399"></span>Здоровье</span></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><div class="chips"><span class="chip">обследование</span></div></div>
+              <div class="cell"><div class="chips"><span class="chip lock">🔒 Сдать анализ</span></div></div>
+              <div class="cell"><div class="people"><span class="avatar">А</span><span class="name">Алиса</span><span class="avatar">Б</span><span class="name">Борис</span></div></div>
+              <div class="cell muted">10.11.2026</div>
+              <div class="cell muted">21.11.2026</div>
+              <div class="cell faint">#13</div>
+            </div>
+            <div class="ds-row">
+              <div class="cell"><a href="#task">Записаться к эндокринологу</a></div>
+              <div class="cell"><span class="tag neutral">К выполнению</span></div>
+              <div class="cell"><span class="tag warn">Средний</span></div>
+              <div class="cell faint">—</div>
+              <div class="cell muted">27.11.2026</div>
+              <div class="cell"><div class="prog"><div class="bar"><i style="width:0%"></i></div><span>0%</span></div></div>
+              <div class="cell muted"><a href="#task">Сдать анализ</a></div>
+              <div class="cell"><span class="sphere-cell"><span class="dot" style="background:#34d399"></span>Здоровье</span></div>
+              <div class="cell faint">—</div>
+              <div class="cell faint">—</div>
+              <div class="cell"><div class="chips"><span class="chip lock">🔒 ЭКГ и УЗИ</span></div></div>
+              <div class="cell faint">—</div>
+              <div class="cell muted">12.11.2026</div>
+              <div class="cell muted">12.11.2026</div>
+              <div class="cell faint">#14</div>
+            </div>
+
+            <div class="grp"><span class="chev">▾</span> В работе <span class="cnt">(1)</span></div>
+            <div class="ds-row">
+              <div class="cell"><a href="#task">Стоматолог</a></div>
+              <div class="cell"><span class="tag info">В работе</span></div>
+              <div class="cell"><span class="tag neutral">Низкий</span></div>
+              <div class="cell muted">26.11.2026</div>
+              <div class="cell muted">29.11.2026</div>
+              <div class="cell"><div class="prog"><div class="bar"><i style="width:40%"></i></div><span>40%</span></div></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><span class="sphere-cell"><span class="dot" style="background:#34d399"></span>Здоровье</span></div>
+              <div class="cell"><span class="repeat">↻ Каждый месяц</span></div>
+              <div class="cell"><div class="chips"><span class="chip">визит</span></div></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><div class="people"><span class="avatar">Б</span><span class="name">Борис</span></div></div>
+              <div class="cell muted">14.11.2026</div>
+              <div class="cell muted">26.11.2026</div>
+              <div class="cell faint">#15</div>
+            </div>
+
+            <div class="grp"><span class="chev">▾</span> Готово <span class="cnt">(1)</span></div>
+            <div class="ds-row">
+              <div class="cell"><a href="#task">Окулист</a></div>
+              <div class="cell"><span class="tag ok">Готово</span></div>
+              <div class="cell"><span class="tag danger">Высокий</span></div>
+              <div class="cell muted">01.11.2026</div>
+              <div class="cell muted">30.11.2026</div>
+              <div class="cell"><div class="prog"><div class="bar"><i style="width:100%"></i></div><span>100%</span></div></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><span class="sphere-cell"><span class="dot" style="background:#34d399"></span>Здоровье</span></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><div class="chips"><span class="chip">визит</span></div></div>
+              <div class="cell faint">—</div>
+              <div class="cell"><div class="people"><span class="avatar">А</span><span class="name">Алиса</span></div></div>
+              <div class="cell muted">01.11.2026</div>
+              <div class="cell muted">30.11.2026</div>
+              <div class="cell faint">#16</div>
+            </div>
+
+            <div class="grp"><span class="chev">▾</span> Отменено <span class="cnt">(1)</span></div>
+            <div class="ds-row">
+              <div class="cell"><a href="#task">Обсудить результаты с врачом</a></div>
+              <div class="cell"><span class="tag neutral">Отменено</span></div>
+              <div class="cell"><span class="tag warn">Средний</span></div>
+              <div class="cell faint">—</div>
+              <div class="cell muted">03.12.2026</div>
+              <div class="cell"><div class="prog"><div class="bar"><i style="width:0%"></i></div><span>0%</span></div></div>
+              <div class="cell muted"><a href="#task">Сдать анализ</a></div>
+              <div class="cell"><span class="sphere-cell"><span class="dot" style="background:#34d399"></span>Здоровье</span></div>
+              <div class="cell faint">—</div>
+              <div class="cell faint">—</div>
+              <div class="cell faint">—</div>
+              <div class="cell"><div class="people"><span class="avatar">А</span><span class="name">Алиса</span></div></div>
+              <div class="cell muted">20.11.2026</div>
+              <div class="cell muted">24.11.2026</div>
+              <div class="cell faint">#17</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ 3. TASK PAGE ============ -->
+<section class="page" id="task">
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><div class="logo">A</div><b>Atlas</b></div>
+      <div class="navlabel">Навигация</div>
+      <a class="nav-item">Главная</a>
+      <a class="nav-item">Развитие</a>
+      <a class="nav-item">Чат</a>
+      <a class="nav-item">Календарь</a>
+      <div class="navlabel">Система</div>
+      <a class="nav-item">Сферы</a>
+      <a class="nav-item">Проекты</a>
+      <a class="nav-item active">Задачи <span class="cnt">12</span></a>
+      <a class="nav-item">Люди</a>
+      <a class="nav-item">Файлы</a>
+      <a class="nav-item">Поиск</a>
+      <div class="side-foot"><b>Здоровье</b><span>проект · 6 задач</span></div>
+    </aside>
+
+    <main class="main">
+      <div class="breadcrumbs"><a href="#dataset">Задачи</a><span class="sep">/</span><a href="#dataset">Здоровье</a><span class="sep">/</span><span>#13</span></div>
+      <div class="head">
+        <div>
+          <div class="eyebrow">Задача · #13</div>
+          <div class="task-title">ЭКГ и УЗИ</div>
+          <div class="badges">
+            <span class="tag neutral">К выполнению</span>
+            <span class="tag warn">Средний</span>
+            <span class="tag danger">Просрочено · 25.11.2026</span>
+          </div>
+          <div class="meta-line" style="margin-top:8px">
+            <span>Проект: <a href="#dataset">Здоровье</a></span><span>·</span>
+            <span>Сфера: <a href="#dataset">Здоровье</a></span><span>·</span>
+            <span>Создана 10.11.2026 · обновлена 21.11.2026</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn">Выполнено</button>
+          <button class="btn primary">Изменить</button>
+          <button class="btn danger">Удалить</button>
+        </div>
+      </div>
+
+      <div class="task-grid">
+        <div>
+          <div class="panel card">
+            <h3>Описание</h3>
+            <p class="desc">ЭКГ в покое и УЗИ щитовидной железы. Записаться на утро, натощак. Результаты приложить к карте и обсудить с эндокринологом.</p>
+          </div>
+
+          <div class="panel card">
+            <h3>Даты и прогресс</h3>
+            <div class="dates">
+              <div class="datebox"><span>Начало</span><b>20.11.2026</b></div>
+              <div class="datebox"><span>Срок</span><b class="over">25.11.2026 · 12:00</b></div>
+            </div>
+            <div class="big-prog"><div class="bar"><i style="width:20%"></i></div><b>20%</b></div>
+          </div>
+
+          <div class="panel card">
+            <h3>Блокируется</h3>
+            <div class="list">
+              <div class="list-row"><span class="tag neutral">К выполнению</span><span class="grow"><a href="#task">Сдать общий анализ крови</a></span><span class="cell faint">#12</span></div>
+            </div>
+          </div>
+
+          <div class="panel card">
+            <h3>Подзадачи</h3>
+            <div class="list">
+              <div class="list-row"><span class="tag neutral">К выполнению</span><span class="grow"><a href="#task">Записаться к эндокринологу</a></span><span class="cell faint">#14</span></div>
+            </div>
+          </div>
+        </div>
+
+        <aside>
+          <div class="panel card">
+            <h3>Люди</h3>
+            <div class="person"><span class="avatar">А</span><div class="grow"><div>Алиса</div><div class="role">ответственный</div></div><span class="x">×</span></div>
+            <div class="person"><span class="avatar">Б</span><div class="grow"><div>Борис</div><div class="role">участник</div></div><span class="x">×</span></div>
+            <button class="btn ghost" style="padding:0">+ Добавить человека</button>
+          </div>
+
+          <div class="panel card">
+            <h3>Свойства</h3>
+            <dl class="kv">
+              <dt>ID</dt><dd>#13</dd>
+              <dt>Статус</dt><dd>К выполнению</dd>
+              <dt>Приоритет</dt><dd>Средний</dd>
+              <dt>Проект</dt><dd><a href="#dataset">Здоровье</a></dd>
+              <dt>Сфера</dt><dd><a href="#dataset">Здоровье</a></dd>
+              <dt>Родитель</dt><dd>—</dd>
+              <dt>Повторение</dt><dd>—</dd>
+              <dt>Теги</dt><dd><span class="chip">обследование</span></dd>
+              <dt>Создана</dt><dd>10.11.2026</dd>
+              <dt>Обновлена</dt><dd>21.11.2026</dd>
+            </dl>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ 4. EDIT TASK ============ -->
+<section class="page" id="edit">
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><div class="logo">A</div><b>Atlas</b></div>
+      <div class="navlabel">Навигация</div>
+      <a class="nav-item">Главная</a><a class="nav-item">Развитие</a><a class="nav-item">Чат</a><a class="nav-item">Календарь</a>
+      <div class="navlabel">Система</div>
+      <a class="nav-item">Сферы</a><a class="nav-item">Проекты</a><a class="nav-item active">Задачи <span class="cnt">12</span></a><a class="nav-item">Люди</a><a class="nav-item">Файлы</a><a class="nav-item">Поиск</a>
+    </aside>
+    <main class="main">
+      <div class="breadcrumbs"><a href="#dataset">Задачи</a><span class="sep">/</span><a href="#dataset">Здоровье</a><span class="sep">/</span><a href="#task">#13</a><span class="sep">/</span><span>Редактирование</span></div>
+      <div class="head">
+        <div>
+          <div class="eyebrow">Задача · #13</div>
+          <div class="task-title">Редактирование задачи</div>
+          <div class="badges"><span class="edit-badge">● Черновик изменений</span></div>
+        </div>
+      </div>
+
+      <div class="task-grid">
+        <div>
+          <div class="panel form-card">
+            <h3>Основное</h3>
+            <div class="form-grid">
+              <div class="field full"><label>Название <span class="req">*</span></label><input class="input" value="ЭКГ и УЗИ" /></div>
+              <div class="field full"><label>Описание</label><textarea class="textarea">ЭКГ в покое и УЗИ щитовидной железы. Записаться на утро, натощак. Результаты приложить к карте и обсудить с эндокринологом.</textarea></div>
+              <div class="field"><label>Статус</label><div class="select-input"><span class="v">К выполнению</span><span class="chev">▾</span></div></div>
+              <div class="field"><label>Приоритет</label><div class="select-input"><span class="v">Средний</span><span class="chev">▾</span></div></div>
+              <div class="field"><label>Прогресс</label><input class="input" value="20%" /><span class="hint">0–100%</span></div>
+            </div>
+          </div>
+
+          <div class="panel form-card">
+            <h3>Даты и повторение</h3>
+            <div class="form-grid">
+              <div class="field"><label>Начало</label><input class="input" value="20.11.2026 09:00" /></div>
+              <div class="field"><label>Срок</label><input class="input" value="25.11.2026 12:00" /></div>
+              <div class="field full"><label>Повторение</label><div class="select-input"><span class="v">Без повторения</span><span class="chev">▾</span></div><span class="hint">Конструктор RRULE: «Каждую неделю по пн, ср», «Каждый месяц 1-го».</span></div>
+            </div>
+          </div>
+
+          <div class="panel form-card">
+            <h3>Связи</h3>
+            <div class="form-grid">
+              <div class="field"><label>Сфера</label><div class="select-input"><span class="v">Здоровье</span><span class="chev">▾</span></div></div>
+              <div class="field"><label>Проект</label><div class="select-input"><span class="v">Здоровье</span><span class="chev">▾</span></div></div>
+              <div class="field"><label>Родительская задача</label><div class="select-input"><span class="v" style="color:var(--faint)">Без родителя</span><span class="chev">▾</span></div></div>
+              <div class="field"><label>Блокируется задачами</label><div class="select-input"><span class="v">Сдать общий анализ крови</span><span class="chev">▾</span></div></div>
+              <div class="field full"><label>Теги</label><div class="select-input"><span class="v">обследование</span><span class="chev">▾</span></div><span class="hint">Ввод по Enter, несколько значений.</span></div>
+              <div class="field full"><label>Люди</label><div class="select-input"><span class="v">Алиса — ответственный, Борис — участник</span><span class="chev">▾</span></div></div>
+            </div>
+          </div>
+        </div>
+
+        <aside>
+          <div class="panel card">
+            <h3>Что сохранится</h3>
+            <p class="desc" style="color:var(--muted);font-size:12px">Все поля модели уходят одним PATCH /api/tasks/13: название, описание, статус, приоритет, начало, срок, прогресс, повторение, сфера, проект, родитель, блокеры, теги. Связи с людьми — отдельными запросами.</p>
+          </div>
+          <div class="panel card">
+            <h3>Мета</h3>
+            <dl class="kv">
+              <dt>ID</dt><dd>#13</dd>
+              <dt>Создана</dt><dd>10.11.2026</dd>
+              <dt>Обновлена</dt><dd>21.11.2026</dd>
+            </dl>
+          </div>
+        </aside>
+      </div>
+
+      <div class="form-actions">
+        <span class="note">PATCH /api/tasks/13 · связи с людьми сохраняются отдельными запросами</span>
+        <button class="btn">Отмена</button>
+        <button class="btn primary">Сохранить</button>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ 5. CREATE TASK MODAL ============ -->
+<section class="page" id="create">
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><div class="logo">A</div><b>Atlas</b></div>
+      <div class="navlabel">Система</div>
+      <a class="nav-item">Сферы</a><a class="nav-item active">Проекты</a><a class="nav-item">Задачи <span class="cnt">12</span></a><a class="nav-item">Люди</a><a class="nav-item">Файлы</a>
+    </aside>
+    <main class="main">
+      <div class="head"><div><div class="eyebrow">Проект · Здоровье</div><h1>Здоровье</h1><p class="lead">Личный проект · 6 задач</p></div></div>
+      <div class="panel ds-panel" style="padding:16px;color:var(--faint)">Список задач проекта…</div>
+    </main>
+  </div>
+
+  <div class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <div><h2>Новая задача</h2><div class="sub">Проект «Здоровье» · Сфера «Здоровье»</div></div>
+        <span class="x">×</span>
+      </div>
+      <div class="modal-body">
+        <div class="prefill-note">Сфера и проект предзаполнены со страницы проекта. На странице сферы будет предзаполнена сфера. После создания остаёмся здесь — список перезагрузится.</div>
+        <div class="form-grid">
+          <div class="field full"><label>Название <span class="req">*</span></label><input class="input" placeholder="Например, сдать общий анализ крови" /></div>
+          <div class="field full"><label>Описание</label><textarea class="textarea" placeholder="Детали, что подготовить, где взять результаты"></textarea></div>
+          <div class="field"><label>Статус</label><div class="select-input"><span class="v">К выполнению</span><span class="chev">▾</span></div></div>
+          <div class="field"><label>Приоритет</label><div class="select-input"><span class="v">Средний</span><span class="chev">▾</span></div></div>
+          <div class="field"><label>Начало</label><input class="input" placeholder="дд.мм.гггг чч:мм" /></div>
+          <div class="field"><label>Срок</label><input class="input" placeholder="дд.мм.гггг чч:мм" /></div>
+          <div class="field"><label>Прогресс</label><input class="input" value="0%" /></div>
+          <div class="field"><label>Повторение</label><div class="select-input"><span class="v" style="color:var(--faint)">Без повторения</span><span class="chev">▾</span></div></div>
+          <div class="field"><label>Сфера</label><div class="select-input"><span class="v">Здоровье</span><span class="chev">▾</span></div></div>
+          <div class="field"><label>Проект</label><div class="select-input"><span class="v">Здоровье</span><span class="chev">▾</span></div></div>
+          <div class="field"><label>Родительская задача</label><div class="select-input"><span class="v" style="color:var(--faint)">Без родителя</span><span class="chev">▾</span></div></div>
+          <div class="field"><label>Блокируется задачами</label><div class="select-input"><span class="v" style="color:var(--faint)">Ничем не заблокирована</span><span class="chev">▾</span></div></div>
+          <div class="field full"><label>Теги</label><input class="input" placeholder="через запятую" /></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn">Отмена</button>
+        <button class="btn primary">Создать задачу</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const PAGES = ['dataset', 'task', 'edit', 'create'];
+  function route() {
+    let id = (location.hash || '#dataset').slice(1);
+    const group = id === 'group';
+    if (group) id = 'dataset';
+    if (!PAGES.includes(id)) id = 'dataset';
+    document.body.classList.toggle('show-group', group);
+    for (const page of PAGES) {
+      document.getElementById(page).classList.toggle('active', page === id);
+    }
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+  route();
+
+  const DEFAULTS = [260, 120, 130, 110, 110, 120, 170, 130, 150, 150, 180, 170, 110, 110, 60];
+  let widths = DEFAULTS.slice();
+  try {
+    const saved = JSON.parse(localStorage.getItem('atlas.mock.widths') || 'null');
+    if (Array.isArray(saved) && saved.length === widths.length) widths = saved;
+  } catch {}
+  function applyWidths() {
+    document.querySelectorAll('#dataset .ds-head, #dataset .ds-row').forEach((el) => {
+      el.style.gridTemplateColumns = widths.map((w) => `${w}px`).join(' ');
+    });
+  }
+  applyWidths();
+  document.querySelectorAll('#dataset .resizer').forEach((handle, index) => {
+    handle.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const startX = event.clientX;
+      const startWidth = widths[index];
+      handle.classList.add('active');
+      document.body.classList.add('resizing');
+      const move = (moveEvent) => {
+        widths[index] = Math.max(80, Math.min(700, Math.round(startWidth + moveEvent.clientX - startX)));
+        applyWidths();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        handle.classList.remove('active');
+        document.body.classList.remove('resizing');
+        try { localStorage.setItem('atlas.mock.widths', JSON.stringify(widths)); } catch {}
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+    handle.addEventListener('dblclick', (event) => {
+      event.preventDefault();
+      widths[index] = DEFAULTS[index];
+      applyWidths();
+    });
+  });
+</script>
+</body>
+</html>
