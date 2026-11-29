@@ -1,9 +1,9 @@
-# T-A8CF13BB — Сферы: список и страница сферы; обязательная сфера задачи; удаление /tasks и «Индекса знаний»
+# T-A8CF13BB — Сферы, обязательная сфера задачи, страница человека
 
-План: `plans/T-A8CF13BB/v3.md` утверждён владельцем (коммиты data-репо
-`ca59d3c`, `4baf719`). Люди и документы владелец признал частью задачи
-(решение 2026-11-29, см. «Риски»), для них готовится план v4. Сессия
-продолжила работу предыдущего агента с незакоммиченного состояния.
+План: `plans/T-A8CF13BB/v4.md` (PL-e5ce8059ef, утверждён владельцем
+2026-11-29) поверх ранее утверждённого v3. Люди и документы признаны частью
+задачи решением владельца. Сессия продолжила работу предыдущего агента с
+незакоммиченного состояния, затем закрыла находки независимой проверки.
 
 ## Что сделано
 
@@ -11,114 +11,124 @@
   `web/e2e/project-tasks.spec.ts` брал `boundingBox()` ручки ресайзера и делал
   `page.mouse.drag`; после добавления контента на страницу проекта ручка
   оказалась на `y≈919` при вьюпорте 720 px. `page.mouse.*` не скроллит,
-  поэтому pointerdown уходил не в `separator` (`elementFromPoint → null`), и
-  ширина не менялась. Добавлен `handle.scrollIntoViewIfNeeded()` перед
-  измерением. Компонент `web/src/shared/ui/Dataset.tsx` не тронут — дефекта в
-  нём не было.
-- **Обязательная сфера задачи доказана тестом**:
-  `tests/test_tasks.py::test_sphere_required` — `POST /api/tasks` без
-  `sphere_id` и с `sphere_id=null` → 422, `PATCH sphere_id=null` → 422, сфера
-  существующей задачи сохраняется.
-- **Удалён мёртвый список задач** `web/src/pages/tasks/ui/Tasks.tsx`
-  (шаг 3 плана v3): `/tasks` уже отдавал `Navigate to="/spheres"`, файл нигде
-  не импортировался; слайс экспортирует только `TaskPage`.
-- **E2E сфер** (блок «Проверки» плана v3) — новый `web/e2e/spheres.spec.ts`,
-  3 теста: карточки со счётчиками/цветом/процентом, отсутствие «Задач» и
-  «Индекса знаний» в навигации + redirect `/tasks → /spheres`, сводка страницы
-  сферы (проекты/задачи/готово/просрочено/без проекта/прогресс), «Задачи без
-  проекта» без проектных задач, «Файлы без проекта».
-- **E2E людей** — `web/e2e/modals.spec.ts`: `/people/1`, открытие модалки
-  «Редактирование», футер «Удалить / Сохранить», внутренний скролл тела,
-  закрытие.
-- **Закоммичено** то, что оставалось в грязном дереве: откат
-  push-уведомлений (`PushNotificationsBell` убран из `AppShell`, исходный
-  `notifications.tsx` возвращён), возврат из карточки задачи на проект/сферу,
-  обновление Python- и e2e-тестов под обязательную сферу и страницу человека.
-- Проверки профиля прогнаны полностью на финальном HEAD и зафиксированы.
+  поэтому pointerdown уходил не в `separator` (`elementFromPoint → null`).
+  Добавлен `handle.scrollIntoViewIfNeeded()`; `Dataset.tsx` не менялся.
+- **Обязательная сфера задачи доказана тестом** (`test_sphere_required`:
+  create без сферы/с null → 422, patch `sphere_id=null` → 422) и **тестом
+  миграции**: `test_task_sphere_required_guard` поднимает БД до `0011`,
+  вставляет задачу без сферы, ждёт внятную ошибку preflight без DDL и
+  `_alembic_tmp_tasks`, привязывает сферу и повторяет upgrade.
+- **Удалён мёртвый список задач** `web/src/pages/tasks/ui/Tasks.tsx` и
+  неиспользуемый `PersonCard` (~378 строк).
+- **E2E сфер** (`web/e2e/spheres.spec.ts`, 3 теста) и **E2E страницы/редактора
+  человека** (`web/e2e/modals.spec.ts`).
+- **Закрыты блокеры независимой проверки** (см. ниже): агентский путь
+  создания задачи без сферы, удаление человека с документами, preflight
+  миграции `0012`, ссылки поиска на удалённый `/tasks`.
+- Проверки профиля прогнаны и зафиксированы на финальном HEAD.
+
+### Блокеры скептика и что сделано
+
+1. `create_task` через агентское предложение без сферы → 500 и вечный
+   `pending`. Теперь `sphere_id` в `REQUIRED` и в схеме tool, сервис
+   предложения проверяет владение и согласованность с проектом → 422, задача
+   не создаётся, предложение остаётся `pending` (тест
+   `test_apply_create_task_requires_sphere`).
+2. `DELETE /api/people/{id}` при документе человека → 500. Теперь документы
+   отвязываются (`person_id = NULL`) перед удалением, фото удаляется из
+   хранилища (тест `test_delete_person_unlinks_documents`).
+3. Провал `0012` на данных без сферы ломал повторный upgrade. Добавлен
+   preflight до DDL с понятным сообщением + тест guard'а; `assert_schema`
+   теперь проверяет `tasks.sphere_id NOT NULL` и `documents.person_id`.
+4. Результаты поиска задач вели на удалённый `/tasks`. Теперь
+   `/tasks/:id`; `Home` и `Space` больше не отправляют на список.
+5. `Файлы`/«Файлы без проекта» на странице сферы врали при >10 документах:
+   «Файлы» берутся из `summary.documents`, список без проекта грузится без
+   обрезки на 10.
+6. Сфера и проект задачи не были согласованы: теперь 422, если проект из
+   другой сферы (create и patch), тест `test_project_must_match_sphere`.
+7. Счётчики сфер не были покрыты: добавлен API-тест на два владельца, пустую
+   сферу и поля `projects/tasks/tasks_done` (`test_list_counts_children_per_owner`).
+8. Не было теста `DELETE /api/people/{id}/photo` success-path — добавлен
+   `test_person_photo_delete_clears_ref`.
+9. Inline-выдача документа ограничена `image/*` (MIME приходит от клиента).
+10. Списки сфер и людей показывали «данных нет» при ошибке API — теперь
+    `ErrorNote`.
 
 ## Изменения
 
 Код — `repo/atlas`, ветка `devkit/T-A8CF13BB`, база `origin/main` @
-`1d6688455dead91be623c0eadde286dbf45e5f25`. Data-репозиторий: этот отчёт.
+`1d6688455dead91be623c0eadde286dbf45e5f25`.
 
-Коммиты ветки (7):
+Коммиты ветки (9):
 
-- `aeddb382` — ship spheres, tasks, people and shared UI changes (был до сессии);
+- `aeddb382` — ship spheres, tasks, people and shared UI changes (до сессии);
 - `bff5129c` — откат push-уведомлений и возврат из карточки задачи;
 - `278096e4` — тесты: python и e2e под сферы, страницу человека и стабильный ресайз;
 - `ebddb72d` — тест: задача без сферы не создаётся и не обнуляется;
 - `cda6d719` — удалить мёртвый список задач Tasks.tsx;
 - `0f11b6fb` — e2e: сферы, счётчики, сводка и отсутствие /tasks;
-- `7c7c5fa1` — e2e: страница контакта и редактор человека (**HEAD**).
+- `7c7c5fa1` — e2e: страница контакта и редактор человека;
+- `f22927cd` — fix: сфера обязательна во всех API-путях и не рвёт удаление;
+- `e75e2635` — fix(web): ссылки на удалённый /tasks, счётчики файлов и ошибки
+  списков (**HEAD**).
 
-Diff против `origin/main`: 55 файлов, 4588 insertions, 843 deletions.
-Основное — `/spheres` и `/spheres/:id` (`SphereDetail`, `Spheres`, `layout`),
-страница и редактор человека (`People`, `PersonPage`, `PersonEditor`),
-`EntityFiles`, `AddSection`, счётчики сфер на backend, миграции `0012`, `0013`.
+Миграции на стенд-БД: `alembic current → 0013_document_person (head)`,
+`tasks.sphere_id` NOT NULL, `documents.person_id` + FK.
 `git status --porcelain` в `repo/atlas` пуст, `web/dist` не коммитится.
-
-Миграции на локальной БД проверены: `alembic current → 0013_document_person
-(head)`; `tasks.sphere_id` имеет `notnull=1`.
 
 ## Проверки
 
-HEAD `7c7c5fa1089dfe0377c2af8502610ec916209f82`; devkit codeSha
-`9e998bda2827dc3bc9de9a56d3d7926969ee799e`. Полные логи:
+HEAD `e75e26350992fe320b7f27f6fe7ee17f4dd0d7a4`; devkit codeSha
+`1b7ddcd1f315812a93bf818d35d0fa58600b6570`. Полные логи:
 `.tmp/checks/<name>.log`.
 
 | Проверка | id | exit | Итог |
 |---|---|---|---|
-| web-build | CH-3a77db5779dd | 0 | vite built in 862ms |
-| typecheck-web | CH-f4709d95c6c8 | 0 | без вывода |
-| lint-web | CH-8f8b19c3e319 | 0 | без вывода |
-| arch-web | CH-a29545825db5 | 0 | No problems found! |
-| e2e | CH-eab8742a3ccb | 0 | 81 passed (1.3m) |
-| a11y | CH-f18112935d98 | 0 | 22 passed (32.6s) |
-| unit-tests | CH-b8781e99cdde | 0 | Ran 474 tests in 282.084s; OK |
-| lint-python | CH-c62303464e60 | 0 | All checks passed! / 290 files already formatted |
-| typecheck-python | CH-44c9a0a7536c | 0 | Success: no issues found in 146 source files |
-| arch-python | CH-6792c3f0a2ee | 0 | Ran 4 tests; OK |
-| format-web (необязательная) | CH-c8f25908353d | 0 | All matched files use Prettier code style! |
-
-Команды — ровно из `devkit task show T-A8CF13BB --json` (cwd `web` или корень
-репозитория). `e2e` и `a11y` прогонялись по `web/dist`, собранному `web-build`
-в том же цикле.
-
-Все `required`-проверки запущены; ни одна не пропущена.
+| web-build | CH-f10aa6625e25 | 0 | vite built in 872ms |
+| typecheck-web | CH-053d47f12cf7 | 0 | без вывода |
+| lint-web | CH-413379120288 | 0 | без вывода |
+| arch-web | CH-3d19bcd3e0a1 | 0 | No problems found! |
+| e2e | CH-86c98379252e | 0 | 81 passed (1.3m) |
+| a11y | CH-8ac02ff90b0d | 0 | 22 passed (34.0s) |
+| unit-tests | CH-0c973a2d2802 | 0 | Ran 480 tests in 306.419s; OK |
+| lint-python | CH-7bc5b8886f25 | 0 | All checks passed! / 290 files formatted |
+| typecheck-python | CH-7961dc36d6c1 | 0 | Success: no issues in 146 files |
+| arch-python | CH-510a0f6e411a | 0 | Ran 4 tests; OK |
+| format-web (необязательная) | CH-556ad343ec43 | 0 | All matched files use Prettier style! |
 
 Не проверено:
 
-- реальный backend в e2e — API замокан через `page.route`;
-- другие браузеры и устройства: только Chromium 1280×720 и мобильные 390 px
-  (a11y);
-- применение миграций на копии реальных данных — только локальная стенд-БД;
-- ручная проверка визуала модалок/фото на живом стенде после `npm run build`;
-- сохранение мультиселектов сфер/проектов в редакторе человека и
-  загрузка/удаление фото — покрыто только типами, сборкой и a11y, отдельного
-  e2e нет.
+- реальный backend в e2e (API замокан `page.route`) и PostgreSQL-миграции
+  (только SQLite и записанный прогон `test_migrations` на PG-инстанс, если он
+  доступен в CI);
+- только Chromium 1280×720 и мобильные 390 px (a11y);
+- нет e2e на сохранение мультиселектов сфер/проектов и на загрузку/удаление
+  фото человека (backend-тесты есть, UI-путь — только типы, сборка, a11y);
+- ручная проверка визуала модалок/фото на живом стенде после `npm run build`.
 
 ## Риски
 
-- **Scope шире плана v3.** В diff есть файлы, которых нет в scope v3:
-  `app/backend/features/documents/**`, `app/backend/features/people/**`,
-  `web/src/pages/people/**`, `web/src/pages/calendar/ui/Calendar.tsx`,
-  `web/src/pages/projects/ui/ProjectPage.tsx`, `alembic/versions/0012…0013`.
-  Владелец признал людей и документы частью T-A8CF13BB и запросил план v4.
-  **`devkit task plan` в статусе `done` запрещён**: задача была переведена в
-  `done` до этого решения, поэтому v4 пока не создан. Нужен `reopen` от
-  владельца; после создания v4 требуется его approval.
-- **`task.verification` в devkit = 6 проверок** (web-build, typecheck-web,
-  lint-web, arch-web, e2e, a11y), а план v3 требует 10. Прогнаны и
-  зафиксированы все 10 плюс `format-web`; поле задачи не менялось.
-- **Путь миграций**: план v3 указывает `app/backend/migrations/**`, фактически
-  миграции лежат в `alembic/versions/**`.
-- **`/tasks` не удалён, а редиректит** на `/spheres` (план допускал
-  fallback/redirect); список `Tasks.tsx` удалён, карточка `/tasks/:id` жива.
-- **Keyboard-resize не сохраняет ширину колонки** в localStorage
-  (`resizeWithKeyboard` меняет состояние без `persist`), в отличие от мыши и
-  dblclick. Найдено при разборе e2e, не исправлено — вне acceptance задачи.
-- **Push-уведомления откачены**: `PushNotificationsBell` не возвращать.
-- **Независимая проверка не выполнена**: `devkit-team-check` не запускался,
-  находок скептика/тестировщика нет — есть только самопроверка автора.
-- **Ship-режим**: владелец выбрал `pr`. Выпуск — после `done` и `reopen`/v4 по
-  решению владельца.
+- **Scope/verification в devkit не отражают задачу**: в поле задачи `size=S`,
+  scope — 3 glob-маски (`web/src/pages/spheres/**`, `web/src/shared/ui/**`,
+  `web/e2e/**`), verification — 6 проверок; фактически 57 файлов с backend,
+  миграциями, `web/src/app/**`, тестами и 10 обязательных проверок. План v4
+  описывает реальный scope, но гейт devkit будет требовать только 6 проверок, а
+  ship вынесет backend/миграции формально «вне scope». Обновление полей задачи
+  — владельческое действие (`devkit task` не даёт агенту менять scope).
+- **Миграция `0012` NOT NULL**: на боевых данных задачи без сферы привязывает
+  владелец вручную; теперь preflight сообщает количество и не ломает БД, но
+  автопривязки нет и быть не должно.
+- **`/tasks` — redirect** на `/spheres`; список удалён, карточка `/tasks/:id`
+  жива, внутренние ссылки (поиск, Home, Space) исправлены.
+- **Keyboard-resize не пишет ширину в localStorage** (в отличие от мыши и
+  dblclick) — известное ограничение `Dataset.tsx`, вне acceptance.
+- **`Calendar.tsx`: «следующий период» листает месяц/неделю/год, не день.**
+  Изменение поведения не описано в acceptance v3/v4 (только попадает в glob
+  scope) и имеет край `setMonth` (31 января + 1 месяц → 3 марта) — кандидат в
+  отдельную задачу.
+- **E2E на моках**: связка API↔UI проверяется unit-тестами backend, не e2e.
+- **Независимая проверка** выполнена скептиком (`fail` до фиксов); находки
+  блокаторов закрыты кодом и тестами, рекомендация к повторной проверке —
+  pass по закрытым пунктам, но повторный независимый вердикт не записан.
+- **Ship-режим**: владелец выбрал `pr`; выпуск — после `done` владельцем.
