@@ -19,11 +19,11 @@ verification:
   - e2e
   - a11y
 depends_on: []
-plan_version: 0
+plan_version: 3
 report: docs/reports/T-A8CF13BB.md
 assignee: null
 created_at: 2026-11-29T14:24:40.531Z
-updated_at: 2026-11-29T14:24:40.531Z
+updated_at: 2026-11-29T14:36:58.659Z
 ---
 
 # Сферы: список и страница сферы — сводка, проекты, задачи
