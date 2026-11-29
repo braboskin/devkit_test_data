@@ -3,7 +3,7 @@ id: T-A8CF13BB
 project: atlas
 epic: E-47FF66EB
 title: "Сферы: список и страница сферы — сводка, проекты, задачи"
-status: planned
+status: in_progress
 type: feature
 size: S
 priority: medium
@@ -21,9 +21,9 @@ verification:
 depends_on: []
 plan_version: 3
 report: docs/reports/T-A8CF13BB.md
-assignee: null
+assignee: agent
 created_at: 2026-11-29T14:24:40.531Z
-updated_at: 2026-11-29T14:37:33.251Z
+updated_at: 2026-11-29T14:37:33.749Z
 ---
 
 # Сферы: список и страница сферы — сводка, проекты, задачи
