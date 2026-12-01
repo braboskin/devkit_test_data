@@ -2,7 +2,7 @@
 
 План: `plans/T-2F26B959/v1.md` (data-коммит `184e577`), утверждён владельцем
 2026-12-01T21:29:24Z. Ветка `devkit/T-2F26B959`, base `main` `d658e144`,
-HEAD `16c91e4e`, devkit codeSha `9a9011f778a3bdf667dd40a929b111cccb97fd20`.
+HEAD `0a70d3ab`, devkit codeSha `77337f5a1eca2111967d62c08047925729791404`.
 
 ## Что сделано
 
@@ -31,7 +31,8 @@ HEAD `16c91e4e`, devkit codeSha `9a9011f778a3bdf667dd40a929b111cccb97fd20`.
   использует ту же привязку.
 - **Все страницы**: страница дочитывает документы по 200, поэтому дерево не
   теряет файлы за лимитом; при смене проекта/сферы задачи файл следует за
-  задачей.
+  задачей. На узком экране первая колонка «Файл» закреплена (sticky), поэтому
+  ссылка на файл остаётся видимой при горизонтальной прокрутке.
 - **Стенд**: `web/dist` пересобран, сервер 8000 перезапущен; миграция `0014`
   переприменена (`downgrade 0013 → upgrade head`), FK `SET NULL` проверен в БД.
 
@@ -40,7 +41,8 @@ HEAD `16c91e4e`, devkit codeSha `9a9011f778a3bdf667dd40a929b111cccb97fd20`.
 Коммиты: `f7fa35c1` (таблица/модалки), `15840fd8` (task_id + дерево),
 `72b2be32` (дерево в таблице), `4b259b7b` (тесты, отступы),
 `6b126811` (merge `main`), `712b0271` (фиксы ревизии), `16c91e4e` (дубль/
-гонка/многостраничная выборка). Diff `main...HEAD`: 21 файл, `+2540/−611`.
+гонка/многостраничная выборка), `0a70d3ab` (закреплённая колонка «Файл»).
+Diff `main...HEAD`: 21 файл, `+2570/−611`.
 
 - backend: `app/backend/features/documents/{models,repository,router,schemas,service}.py`,
   `alembic/versions/0014_document_task.py`;
@@ -52,22 +54,22 @@ HEAD `16c91e4e`, devkit codeSha `9a9011f778a3bdf667dd40a929b111cccb97fd20`.
 
 ## Проверки
 
-Все на HEAD `16c91e4e`, codeSha `9a9011f7…`, exit 0:
+Все на HEAD `0a70d3ab`, codeSha `77337f5a…`, exit 0:
 
 | Проверка | Результат | Check id |
 | --- | --- | --- |
-| web-build | ✓ built in 865ms | CH-b7ef88c6b310 |
-| typecheck-web | без вывода/ошибок | CH-ed6df5e468f2 |
-| lint-web | без замечаний | CH-4d6a0351edc0 |
-| arch-web | No problems found | CH-4fcf9a9d31d3 |
-| e2e | 93 passed (files-tree 5) | CH-998509daec55 |
-| a11y | 26 passed (включая непустое дерево файлов) | CH-0380cb7d642f |
-| unit-tests | Ran 488 tests, OK | CH-8ea12f6671d3 |
-| lint-python | All checks passed, 290 formatted | CH-9d422c16ad0d |
-| typecheck-python | Success, 146 source files | CH-a1b345d807b9 |
-| arch-python | Ran 4 tests, OK | CH-589619909f23 |
-| format-web | Prettier clean | CH-c7e50016e97c |
-| schema-check | tables=17 views=10, cleanup done | CH-d46c78d0900c |
+| web-build | ✓ built in 834ms | CH-7475df9cc2e4 |
+| typecheck-web | без вывода/ошибок | CH-e99868079bb5 |
+| lint-web | без замечаний | CH-56a6ffcb94b8 |
+| arch-web | No problems found | CH-2f40734b039d |
+| e2e | 94 passed (files-tree 6) | CH-db8360bc8e75 |
+| a11y | 26 passed (включая непустое дерево файлов) | CH-1f71d13af54c |
+| unit-tests | Ran 488 tests, OK | CH-f2465c98b430 |
+| lint-python | All checks passed, 290 formatted | CH-5aba9f632521 |
+| typecheck-python | Success, 146 source files | CH-bf12ded86e6e |
+| arch-python | Ran 4 tests, OK | CH-8cca85fb7e5e |
+| format-web | Prettier clean | CH-f5f53de9bfdb |
+| schema-check | tables=17 views=10, cleanup done | CH-daa5ec009ab2 |
 
 Точечно: `python -m unittest tests.test_documents tests.test_migrations` —
 43 OK (task_id, дубли/перенос, удаление задачи с файлом, FK, downgrade 0014).
@@ -85,6 +87,7 @@ HEAD `16c91e4e`, devkit codeSha `9a9011f778a3bdf667dd40a929b111cccb97fd20`.
 | Миграция 0014 обратима, FK `SET NULL` | `test_migrations.py` | выполнен |
 | Карточка задачи / проект без задач | `EntityFiles.tsx`, TaskPage; e2e карточки задачи | выполнен |
 | Все документы без обрезки за 200 | `loadAllDocuments`; e2e 205 файлов / offset=200 | выполнен |
+| Файл доступен на узком экране | sticky первая колонка; e2e 883px/скролл | выполнен |
 | Все required-проверки зелёные | таблица выше | выполнен |
 | Scope | 21 файл diff, все входят в scope плана v1 | выполнен |
 
