@@ -27,11 +27,11 @@ verification:
   - typecheck-python
   - arch-python
 depends_on: []
-plan_version: 1
+plan_version: 2
 report: docs/reports/T-A508FBF6.md
 assignee: agent
 created_at: 2026-12-01T18:41:25.283Z
-updated_at: 2026-12-01T19:57:59.338Z
+updated_at: 2026-12-01T20:04:49.087Z
 ---
 
 # Верхний правый остров: ошибки, уведомления, задания; Профиль и Настройки одной страницей
