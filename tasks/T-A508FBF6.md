@@ -31,7 +31,7 @@ plan_version: 1
 report: docs/reports/T-A508FBF6.md
 assignee: agent
 created_at: 2026-12-01T18:41:25.283Z
-updated_at: 2026-12-01T19:36:46.658Z
+updated_at: 2026-12-01T19:57:59.338Z
 ---
 
 # Верхний правый остров: ошибки, уведомления, задания; Профиль и Настройки одной страницей
