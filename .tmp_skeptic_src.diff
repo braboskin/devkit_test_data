@@ -1,0 +1,2138 @@
+﻿diff --git a/web/src/app/AppShell.tsx b/web/src/app/AppShell.tsx
+index ec7c5cb3..8d25ed91 100644
+--- a/web/src/app/AppShell.tsx
++++ b/web/src/app/AppShell.tsx
+@@ -8,6 +8,7 @@ import {
+   FolderKanban,
+   Home,
+   LayoutGrid,
++  ListChecks,
+   LogOut,
+   MessageSquare,
+   Search,
+@@ -20,9 +21,10 @@ import { api } from '../shared/api';
+ import { useNotifications } from '../shared/lib/notify';
+ import {
+   Avatar,
++  ErrorsBell,
+   m,
+   MOTION_EASE,
+-  NotificationBell,
++  NotificationMenu,
+   ThemeModeSwitch,
+   useSession,
+ } from '../shared/ui';
+@@ -42,7 +44,7 @@ const NAV_SYSTEM = [
+   { to: '/files', label: 'Файлы', icon: FileText },
+ ];
+ 
+-/** «Настройки» намеренно нет в меню: вход из профиля и палитры Ctrl+K (ТЗ R6.1). */
++/** Профиль и настройки — одна страница; вход из меню и палитры Ctrl+K. */
+ const SIDEBAR_WIDTH = 264;
+ const RAIL_WIDTH = 72;
+ /** Планшет: свёрнутый сайдбар-рейл. Мобильный: нижние табы Home/Chat/Space/Profile. */
+@@ -402,6 +404,30 @@ const TopbarActions = styled.div`
+   }
+ `;
+ 
++const IslandIconLink = styled(Link)`
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  width: 34px;
++  height: 34px;
++  border-radius: 10px;
++  color: var(--muted);
++  text-decoration: none;
++  transition:
++    background 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
++    color 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
++
++  &:hover {
++    background: color-mix(in srgb, var(--text) 6%, transparent);
++    color: var(--text);
++  }
++
++  &:focus-visible {
++    outline: 2px solid var(--accent);
++    outline-offset: 2px;
++  }
++`;
++
+ const AvatarButton = styled.button`
+   && {
+     display: inline-flex;
+@@ -607,10 +633,10 @@ export default function AppShell() {
+     document.body.dataset['route'] = location.pathname;
+   }, [location.pathname]);
+ 
+-  // Возврат после OAuth Яндекса открывает настройки, как раньше.
++  // Возврат после OAuth Яндекса открывает объединённую страницу профиля.
+   useEffect(() => {
+     if (new URLSearchParams(window.location.search).has('yadisk')) {
+-      navigate('/settings', { replace: true });
++      navigate('/profile', { replace: true });
+     }
+   }, [navigate]);
+ 
+@@ -681,9 +707,6 @@ export default function AppShell() {
+       <ThemeModeSwitch />
+       <ProfileLinks aria-label="Меню профиля">
+         <Link to="/profile">Профиль</Link>
+-        <Link to="/settings">Настройки</Link>
+-        <Link to="/notifications">Уведомления</Link>
+-        <Link to="/jobs">Задания</Link>
+         <button type="button" onClick={() => void logout()}>
+           <LogOut size={16} aria-hidden="true" /> Выйти
+         </button>
+@@ -718,7 +741,11 @@ export default function AppShell() {
+             </SearchIsland>
+ 
+             <TopbarActions data-island="profile">
+-              <NotificationBell />
++              <IslandIconLink to="/jobs" aria-label="Задания" title="Задания">
++                <ListChecks size={18} aria-hidden="true" />
++              </IslandIconLink>
++              <NotificationMenu />
++              <ErrorsBell />
+ 
+               <Dropdown
+                 trigger={['click']}
+diff --git a/web/src/app/SearchOverlay.tsx b/web/src/app/SearchOverlay.tsx
+index 53af0dbf..1c1ea93a 100644
+--- a/web/src/app/SearchOverlay.tsx
++++ b/web/src/app/SearchOverlay.tsx
+@@ -170,8 +170,8 @@ function SearchBody({ onClose }: { onClose: () => void }) {
+     <Body>
+       <Quick aria-label="Быстрый переход">
+         <QuickTitle>Перейти</QuickTitle>
+-        <QuickLink to="/settings" onClick={onClose}>
+-          Настройки
++        <QuickLink to="/profile" onClick={onClose}>
++          Профиль
+         </QuickLink>
+       </Quick>
+ 
+diff --git a/web/src/app/router.tsx b/web/src/app/router.tsx
+index cba4b73a..5e5f642d 100644
+--- a/web/src/app/router.tsx
++++ b/web/src/app/router.tsx
+@@ -12,7 +12,6 @@ import { SphereDetail, Spheres } from '../pages/spheres';
+ import Jobs from '../pages/jobs';
+ import Notifications from '../pages/notifications';
+ import People, { PersonPage } from '../pages/people';
+-import Profile from '../pages/profile';
+ import { Projects } from '../pages/projects';
+ import Search from '../pages/search';
+ import Settings from '../pages/settings';
+@@ -78,7 +77,7 @@ export const router = createBrowserRouter([
+       { path: 'jobs', element: <Jobs /> },
+       { path: 'settings', element: <Settings /> },
+       { path: 'settings/agents', element: <AgentsPage /> },
+-      { path: 'profile', element: <Profile /> },
++      { path: 'profile', element: <Settings /> },
+       { path: 'space', element: <Space /> },
+       { path: 'notifications', element: <Notifications /> },
+       { path: 'today', element: <Navigate to="/" replace /> },
+diff --git a/web/src/pages/profile/index.ts b/web/src/pages/profile/index.ts
+deleted file mode 100644
+index d682e505..00000000
+--- a/web/src/pages/profile/index.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export { default } from './ui/Profile';
+diff --git a/web/src/pages/profile/ui/Profile.tsx b/web/src/pages/profile/ui/Profile.tsx
+deleted file mode 100644
+index 514aa92f..00000000
+--- a/web/src/pages/profile/ui/Profile.tsx
++++ /dev/null
+@@ -1,313 +0,0 @@
+-import styled from '@emotion/styled';
+-import { useState } from 'react';
+-import type { FormEvent } from 'react';
+-import { useNavigate } from 'react-router';
+-import {
+-  api,
+-  avatarSrc,
+-  deleteBackground,
+-  uploadAvatar,
+-  uploadBackground,
+-} from '../../../shared/api';
+-import type { Profile as ProfileData, User } from '../../../shared/api';
+-import {
+-  Avatar,
+-  Button,
+-  CheckboxField,
+-  ErrorNote,
+-  Loading,
+-  Note,
+-  PageFrame,
+-  PageHeader,
+-  Panel,
+-  TextField,
+-  Upload,
+-  useAction,
+-  useConfirm,
+-  useResource,
+-  useSession,
+-} from '../../../shared/ui';
+-
+-const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+-
+-const Stack = styled.div`
+-  display: flex;
+-  flex-direction: column;
+-  gap: 16px;
+-`;
+-
+-const Row = styled.div`
+-  display: flex;
+-  align-items: center;
+-  flex-wrap: wrap;
+-  gap: 12px;
+-`;
+-
+-const Muted = styled.p`
+-  margin: 0;
+-  color: var(--muted);
+-  font-size: 13px;
+-`;
+-
+-const Fields = styled.div`
+-  display: grid;
+-  gap: 12px;
+-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+-`;
+-
+-const Actions = styled.nav`
+-  display: flex;
+-  flex-wrap: wrap;
+-  gap: 8px;
+-`;
+-
+-interface Me extends User {
+-  display_name?: string | null;
+-  avatar_ref?: string | null;
+-  timezone?: string | null;
+-}
+-
+-interface Context {
+-  name?: string;
+-  age?: string;
+-  city?: string;
+-  profession?: string;
+-  agent?: boolean;
+-}
+-
+-function contextOf(profile: ProfileData | null): Context {
+-  const value = profile?.data?.['context'];
+-  return value && typeof value === 'object' ? (value as Context) : {};
+-}
+-
+-function validateImage(file: File): string | null {
+-  if (!file.type.startsWith('image/')) {
+-    return 'Файл должен быть изображением.';
+-  }
+-  if (file.size > PHOTO_MAX_BYTES) {
+-    return 'Файл больше 10 МБ.';
+-  }
+-  return null;
+-}
+-
+-/** Профиль: фото, контекст для агента и внешний вид. */
+-export default function Profile() {
+-  const { user, logout } = useSession();
+-  const navigate = useNavigate();
+-  const me = useResource<Me>(() => api('/api/me'), []);
+-  const profile = useResource<ProfileData>(() => api('/api/profile'), []);
+-  const action = useAction(() => {
+-    me.reload();
+-    profile.reload();
+-  });
+-  const [version, setVersion] = useState(0);
+-  const confirm = useConfirm();
+-  const ui = profile.data?.data?.['ui'];
+-  const hasBackground = Boolean(
+-    ui && typeof ui === 'object'
+-      ? (ui as { background_ref?: unknown }).background_ref
+-      : null,
+-  );
+-
+-  async function uploadAvatarFile(file: File): Promise<void> {
+-    await action.run(async () => {
+-      await uploadAvatar(file);
+-      setVersion(Date.now());
+-    }, 'Фото обновлено');
+-  }
+-
+-  async function uploadBackgroundFile(file: File): Promise<void> {
+-    await action.run(async () => {
+-      await uploadBackground(file);
+-      setVersion(Date.now());
+-      window.dispatchEvent(new Event('atlas:background-changed'));
+-    }, 'Фон обновлён');
+-  }
+-
+-  async function save(event: FormEvent<HTMLFormElement>): Promise<void> {
+-    event.preventDefault();
+-    const fd = new FormData(event.currentTarget);
+-    const context: Context = {
+-      ...contextOf(profile.data),
+-      name: String(fd.get('name') ?? '').trim(),
+-      age: String(fd.get('age') ?? '').trim(),
+-      city: String(fd.get('city') ?? '').trim(),
+-      profession: String(fd.get('profession') ?? '').trim(),
+-      agent: fd.get('agent') === 'on',
+-    };
+-    await action.run(
+-      () =>
+-        api<ProfileData>('/api/profile', {
+-          method: 'PUT',
+-          body: JSON.stringify({
+-            data: { ...(profile.data?.data ?? {}), context },
+-            summary: profile.data?.summary ?? null,
+-          }),
+-        }).then(() => undefined),
+-      'Профиль сохранён',
+-    );
+-  }
+-
+-  const context = contextOf(profile.data ?? null);
+-  const avatarBase = avatarSrc(me.data?.avatar_ref);
+-  const source = version ? `${avatarBase}&v=${version}` : avatarBase;
+-
+-  return (
+-    <PageFrame>
+-      <PageHeader
+-        title="Профиль"
+-        description="Аккаунт, контекст для агента и внешний вид."
+-        actions={
+-          <Button variant="secondary" onClick={() => navigate('/settings')}>
+-            Настройки
+-          </Button>
+-        }
+-      />
+-      <Stack>
+-        <Panel>
+-          <Row>
+-            <Avatar
+-              name={me.data?.display_name || user.username}
+-              src={me.data?.avatar_ref ? source : null}
+-              size="lg"
+-            />
+-            <Stack>
+-              <h2>{me.data?.display_name || user.username}</h2>
+-              <Upload
+-                accept="image/*"
+-                showUploadList={false}
+-                beforeUpload={(file) => {
+-                  const problem = validateImage(file);
+-                  if (problem !== null) {
+-                    action.setError(problem);
+-                    return false;
+-                  }
+-                  void uploadAvatarFile(file);
+-                  return false;
+-                }}
+-              >
+-                <Button variant="secondary">Загрузить фото</Button>
+-              </Upload>
+-            </Stack>
+-          </Row>
+-          <ErrorNote error={action.error} form />
+-          <Note note={action.note} />
+-        </Panel>
+-
+-        <Panel>
+-          <h2>Фон страницы</h2>
+-          <Muted>
+-            Пресеты — в «Внешний вид». Своя картинка затемняется автоматически.
+-          </Muted>
+-          <Row>
+-            <Upload
+-              accept="image/*"
+-              showUploadList={false}
+-              beforeUpload={(file) => {
+-                const problem = validateImage(file);
+-                if (problem !== null) {
+-                  action.setError(problem);
+-                  return false;
+-                }
+-                void uploadBackgroundFile(file);
+-                return false;
+-              }}
+-            >
+-              <Button variant="secondary">Загрузить фон</Button>
+-            </Upload>
+-            {hasBackground ? (
+-              <Button
+-                variant="danger"
+-                onClick={() =>
+-                  confirm({
+-                    title: 'Убрать фон?',
+-                    content: 'Снова будут действовать пресеты темы.',
+-                    danger: true,
+-                    okText: 'Убрать',
+-                    onOk: () =>
+-                      action.run(async () => {
+-                        await deleteBackground();
+-                        setVersion(Date.now());
+-                        window.dispatchEvent(
+-                          new Event('atlas:background-changed'),
+-                        );
+-                      }, 'Фон убран'),
+-                  })
+-                }
+-              >
+-                Убрать фон
+-              </Button>
+-            ) : null}
+-          </Row>
+-        </Panel>
+-
+-        <Panel>
+-          <form
+-            key={profile.data === null ? 'pending' : 'ready'}
+-            onSubmit={(event) => void save(event)}
+-          >
+-            <h2>Контекст для агента</h2>
+-            <Muted>
+-              Имя, возраст, город и профессия помогают агенту отвечать по делу.
+-            </Muted>
+-            <Fields>
+-              <TextField
+-                label="Имя"
+-                name="name"
+-                defaultValue={context.name ?? ''}
+-              />
+-              <TextField
+-                label="Возраст"
+-                name="age"
+-                defaultValue={context.age ?? ''}
+-              />
+-              <TextField
+-                label="Город"
+-                name="city"
+-                defaultValue={context.city ?? ''}
+-              />
+-              <TextField
+-                label="Профессия"
+-                name="profession"
+-                defaultValue={context.profession ?? ''}
+-              />
+-            </Fields>
+-            <CheckboxField
+-              label="Передавать контекст агенту"
+-              name="agent"
+-              defaultChecked={context.agent !== false}
+-            />
+-            <Button
+-              variant="primary"
+-              htmlType="submit"
+-              loading={profile.loading}
+-            >
+-              Сохранить профиль
+-            </Button>
+-          </form>
+-        </Panel>
+-
+-        <Panel>
+-          <Actions aria-label="Разделы профиля">
+-            <Button variant="secondary" onClick={() => navigate('/settings')}>
+-              Настройки
+-            </Button>
+-            <Button
+-              variant="secondary"
+-              onClick={() => navigate('/notifications')}
+-            >
+-              Уведомления
+-            </Button>
+-            <Button variant="secondary" onClick={() => navigate('/jobs')}>
+-              Задания
+-            </Button>
+-            <Button variant="secondary" onClick={() => void logout()}>
+-              Выйти
+-            </Button>
+-          </Actions>
+-        </Panel>
+-        {profile.loading ? <Loading /> : null}
+-      </Stack>
+-    </PageFrame>
+-  );
+-}
+diff --git a/web/src/pages/settings/ui/Settings.tsx b/web/src/pages/settings/ui/Settings.tsx
+index 1557ec15..fb94b1db 100644
+--- a/web/src/pages/settings/ui/Settings.tsx
++++ b/web/src/pages/settings/ui/Settings.tsx
+@@ -4,7 +4,9 @@ import type { FormEvent } from 'react';
+ import {
+   api,
+   avatarSrc,
++  deleteBackground,
+   uploadAvatar,
++  uploadBackground,
+   yadiskAuthorizeUrl,
+   yadiskDisconnect,
+ } from '../../../shared/api';
+@@ -28,7 +30,6 @@ import {
+   Badge,
+   Button,
+   CheckboxField,
+-  Collapse,
+   ErrorNote,
+   LlmSettingsForm,
+   Loading,
+@@ -41,7 +42,7 @@ import {
+   TextAreaField,
+   TextField,
+   ThemePanel,
+-  TimeField,
++  TimeRangeField,
+   Upload,
+   useAction,
+   useConfirm,
+@@ -50,7 +51,7 @@ import {
+ 
+ const CONNECTED_NOTE = 'Яндекс.Диск подключён.';
+ const CONNECTED_ERROR =
+-  'Не удалось подключить Яндекс.Диск. Попробуйте ещё раз или вставьте токен вручную.';
++  'Не удалось подключить Яндекс.Диск. Попробуйте ещё раз.';
+ 
+ interface ReturnState {
+   note: string | null;
+@@ -86,7 +87,23 @@ const Stack = styled.div`
+   display: flex;
+   flex-direction: column;
+   gap: 16px;
+-  max-width: 980px;
++  max-width: 1240px;
++`;
++
++/** Две колонки, пока каждая шире ~430px; на узком экране — одна. */
++const Grid = styled.div`
++  display: grid;
++  grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
++  gap: 16px;
++  align-items: start;
++`;
++
++/** Колонка секций: 1 — профиль/оформление, 2 — уведомления/система. */
++const Column = styled.div`
++  display: flex;
++  flex-direction: column;
++  gap: 16px;
++  min-width: 0;
+ `;
+ 
+ const Section = styled(Panel)`
+@@ -103,6 +120,13 @@ const SectionTitle = styled.h2`
+   color: var(--text);
+ `;
+ 
++const SubTitle = styled.h3`
++  margin: 0;
++  font-size: 14px;
++  font-weight: 500;
++  color: var(--text);
++`;
++
+ const Row = styled.div`
+   display: flex;
+   flex-wrap: wrap;
+@@ -113,6 +137,7 @@ const Row = styled.div`
+ const Muted = styled.p`
+   margin: 0;
+   font-size: 13px;
++  line-height: 1.45;
+   color: var(--muted);
+ `;
+ 
+@@ -127,22 +152,68 @@ const FieldGrid = styled.div`
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: 12px;
+ 
+-  @media (max-width: 720px) {
++  @media (max-width: 560px) {
++    grid-template-columns: minmax(0, 1fr);
++  }
++`;
++
++/** Фото слева, аккаунт справа; на узком экране — колонкой. */
++const ProfileTop = styled.div`
++  display: grid;
++  grid-template-columns: auto minmax(0, 1fr);
++  gap: 20px;
++  align-items: start;
++
++  @media (max-width: 560px) {
+     grid-template-columns: minmax(0, 1fr);
+   }
+ `;
+ 
+-const PersonRow = styled.div`
++const PhotoColumn = styled.div`
+   display: flex;
++  flex-direction: column;
++  gap: 8px;
+   align-items: center;
+-  gap: 14px;
++  max-width: 160px;
++
++  @media (max-width: 560px) {
++    max-width: none;
++  }
++`;
++
++const AccountColumn = styled.div`
++  display: flex;
++  flex-direction: column;
++  gap: 12px;
++  min-width: 0;
++`;
++
++const PasswordRow = styled.div`
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) auto;
++  gap: 10px;
++  align-items: end;
++`;
++
++const Rule = styled.hr`
++  width: 100%;
++  margin: 2px 0;
++  border: 0;
++  border-top: 1px solid var(--border);
++`;
++
++const PushRow = styled.div`
++  display: flex;
+   flex-wrap: wrap;
++  gap: 10px;
++  align-items: center;
+ `;
+ 
+ const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+ 
+ interface PersonFields {
+   name: string;
++  surname: string;
+   age: number | null;
+   city: string;
+   occupation: string;
+@@ -151,6 +222,7 @@ interface PersonFields {
+ function readPerson(data: Record<string, unknown>): PersonFields {
+   return {
+     name: typeof data['name'] === 'string' ? data['name'] : '',
++    surname: typeof data['surname'] === 'string' ? data['surname'] : '',
+     age: typeof data['age'] === 'number' ? data['age'] : null,
+     city: typeof data['city'] === 'string' ? data['city'] : '',
+     occupation:
+@@ -166,6 +238,7 @@ function withPerson(
+   const next = { ...data };
+   const strings: [string, string][] = [
+     ['name', person.name],
++    ['surname', person.surname],
+     ['city', person.city],
+     ['occupation', person.occupation],
+   ];
+@@ -187,7 +260,6 @@ function withPerson(
+ 
+ export default function Settings() {
+   const confirm = useConfirm();
+-  const [token, setToken] = useState('');
+   const [back] = useState<ReturnState>(readReturnState);
+   const settings = useResource<YadiskSettings>(
+     () => api('/api/settings/yadisk'),
+@@ -204,11 +276,19 @@ export default function Settings() {
+   const profile = useResource<Profile>(() => api('/api/profile'), []);
+   const profileActions = useAction(profile.reload);
+   const me = useResource<User>(() => api('/api/me'), []);
++  // Своя картинка фона живёт в свободном JSON профиля (ui.background_ref).
++  const hasBackground = Boolean(
++    (() => {
++      const ui = profile.data?.data?.['ui'];
++      return ui && typeof ui === 'object'
++        ? (ui as { background_ref?: unknown }).background_ref
++        : null;
++    })(),
++  );
+   const [summary, setSummary] = useState('');
+-  const [profileData, setProfileData] = useState('{}');
+-  const [profileError, setProfileError] = useState<string | null>(null);
+   const [person, setPerson] = useState<PersonFields>({
+     name: '',
++    surname: '',
+     age: null,
+     city: '',
+     occupation: '',
+@@ -250,12 +330,6 @@ export default function Settings() {
+     setPerson(readPerson(profile.data.data ?? {}));
+     setPersonLoaded(true);
+   }
+-  const nextProfileData = profile.data
+-    ? JSON.stringify(profile.data.data ?? {}, null, 2)
+-    : '{}';
+-  if (profileData === '{}' && nextProfileData !== profileData) {
+-    setProfileData(nextProfileData);
+-  }
+   if (notifSettings.data !== null && notifSettings.data !== serverNotif) {
+     setServerNotif(notifSettings.data);
+     setReminders(notifSettings.data.reminders);
+@@ -270,21 +344,6 @@ export default function Settings() {
+     }, 'Переходим на страницу Яндекса…');
+   }
+ 
+-  async function save(event: FormEvent<HTMLFormElement>) {
+-    event.preventDefault();
+-    const value = token.trim();
+-    if (value === '') {
+-      return;
+-    }
+-    await actions.run(async () => {
+-      await api('/api/settings/yadisk', {
+-        method: 'PUT',
+-        body: JSON.stringify({ token: value }),
+-      });
+-      setToken('');
+-    }, 'Токен Яндекс.Диска сохранён.');
+-  }
+-
+   function remove() {
+     confirm({
+       title: 'Отключить Яндекс.Диск?',
+@@ -299,24 +358,9 @@ export default function Settings() {
+ 
+   async function saveProfile(event: FormEvent<HTMLFormElement>) {
+     event.preventDefault();
+-    let data: Record<string, unknown>;
+-    try {
+-      const parsed: unknown = JSON.parse(profileData.trim() || '{}');
+-      if (
+-        parsed === null ||
+-        typeof parsed !== 'object' ||
+-        Array.isArray(parsed)
+-      ) {
+-        throw new Error('not an object');
+-      }
+-      data = parsed as Record<string, unknown>;
+-    } catch {
+-      setProfileError('Профиль должен быть JSON-объектом.');
+-      return;
+-    }
+-    setProfileError(null);
+-    // Типизированные поля главнее JSON-редактора: остальные ключи сохраняются.
+-    const merged = withPerson(data, person);
++    // Пишем типизированные поля в текущий JSON, не теряя чужие ключи
++    // (preferences, ui.background_ref и т.п.).
++    const merged = withPerson(profile.data?.data ?? {}, person);
+     await profileActions.run(async () => {
+       await api('/api/profile', {
+         method: 'PUT',
+@@ -331,6 +375,27 @@ export default function Settings() {
+     }, 'Фото обновлено.');
+   }
+ 
++  async function uploadBackgroundFile(file: File) {
++    await profileActions.run(async () => {
++      await uploadBackground(file);
++      window.dispatchEvent(new Event('atlas:background-changed'));
++    }, 'Фон обновлён.');
++  }
++
++  function removeBackground(): void {
++    confirm({
++      title: 'Убрать фон?',
++      content: 'Снова будут действовать пресеты темы.',
++      danger: true,
++      okText: 'Убрать',
++      onOk: () =>
++        profileActions.run(async () => {
++          await deleteBackground();
++          window.dispatchEvent(new Event('atlas:background-changed'));
++        }, 'Фон убран.'),
++    });
++  }
++
+   async function changePassword(event: FormEvent<HTMLFormElement>) {
+     event.preventDefault();
+     const fresh = newPassword.trim();
+@@ -399,58 +464,190 @@ export default function Settings() {
+     await pushActions.run(unsubscribePush, 'Push отключён.');
+   }
+ 
++  const push = pushSettings.data;
++  const yadiskNote = actions.note ?? back.note;
++
+   return (
+     <PageFrame
+       header={
+         <PageHeader
+-          title="Настройки"
+-          description="Модель, оформление, профиль, уведомления и подключённые сервисы."
++          title="Профиль и настройки"
++          description="Аккаунт, оформление, уведомления и подключённые сервисы."
+         />
+       }
+     >
+       <Stack>
+-        <ErrorNote error={actions.error} form />
+-        <Note note={actions.note ?? back.note} />
+-
+-        <Section aria-labelledby="llm-heading">
+-          <SectionTitle id="llm-heading">LLM (ключ пользователя)</SectionTitle>
+-          <ErrorNote error={llm.error} />
+-          {llm.loading && llm.data === null ? (
+-            <Loading />
+-          ) : (
+-            <LlmSettingsForm
+-              key={`llm-${llm.data?.base_url ?? ''}-${llm.data?.model ?? ''}-${llm.data?.masked ?? ''}-${llm.data?.configured === true ? 1 : 0}`}
+-              variant="settings"
+-              initial={llm.data}
+-              onSaved={llm.reload}
+-            />
+-          )}
+-        </Section>
+-
+-        <Section aria-labelledby="appearance-heading">
+-          <SectionTitle id="appearance-heading">Оформление</SectionTitle>
+-          <ThemePanel />
+-        </Section>
+-
+-        <Section aria-labelledby="profile-heading">
+-          <SectionTitle id="profile-heading">Профиль</SectionTitle>
+-          <ErrorNote
+-            error={profileActions.error ?? profileError ?? passwordAction.error}
+-            form
+-          />
+-          <Note note={profileActions.note ?? passwordAction.note} />
+-          {profile.loading && profile.data === null ? (
+-            <Loading />
+-          ) : (
+-            <Form onSubmit={(event) => void saveProfile(event)}>
+-              <PersonRow>
+-                <Avatar
+-                  name={person.name || me.data?.username || 'Вы'}
+-                  src={avatarSrc(me.data?.avatar_ref)}
+-                  size="lg"
+-                />
+-                <div>
+-                  <Muted>Фото профиля</Muted>
++        <Grid>
++          <Column>
++            <Section aria-labelledby="profile-heading">
++              <SectionTitle id="profile-heading">Профиль</SectionTitle>
++              <ErrorNote
++                error={profileActions.error ?? passwordAction.error}
++                form
++              />
++              <Note note={profileActions.note ?? passwordAction.note} />
++              {profile.loading && profile.data === null ? (
++                <Loading />
++              ) : (
++                <Form onSubmit={(event) => void saveProfile(event)}>
++                  <ProfileTop>
++                    <PhotoColumn>
++                      <Avatar
++                        name={
++                          [person.name, person.surname]
++                            .filter(Boolean)
++                            .join(' ') ||
++                          me.data?.username ||
++                          'Вы'
++                        }
++                        src={avatarSrc(me.data?.avatar_ref)}
++                        size="xl"
++                      />
++                      <Upload
++                        accept="image/*"
++                        showUploadList={false}
++                        beforeUpload={(file) => {
++                          if (!file.type.startsWith('image/')) {
++                            profileActions.setError(
++                              'Фото должно быть изображением.',
++                            );
++                            return false;
++                          }
++                          if (file.size > PHOTO_MAX_BYTES) {
++                            profileActions.setError('Фото больше 10 МБ.');
++                            return false;
++                          }
++                          void uploadPhoto(file);
++                          return false;
++                        }}
++                      >
++                        <Button
++                          variant="secondary"
++                          disabled={profileActions.busy}
++                        >
++                          Загрузить фото
++                        </Button>
++                      </Upload>
++                      <Muted>JPG или PNG, до 10 МБ</Muted>
++                    </PhotoColumn>
++
++                    <AccountColumn>
++                      <TextField
++                        label="Логин"
++                        id="profile-login"
++                        value={me.data?.username ?? ''}
++                        readOnly
++                        hint="Логин используется для входа и здесь не меняется."
++                      />
++                      <PasswordRow>
++                        <TextField
++                          label="Пароль"
++                          id="profile-password-placeholder"
++                          value="••••••••"
++                          readOnly
++                        />
++                        <Button
++                          variant="secondary"
++                          onClick={() => {
++                            setPasswordError(null);
++                            setPasswordOpen(true);
++                          }}
++                        >
++                          Изменить пароль
++                        </Button>
++                      </PasswordRow>
++                    </AccountColumn>
++                  </ProfileTop>
++
++                  <FieldGrid>
++                    <TextField
++                      label="Имя"
++                      id="profile-name"
++                      value={person.name}
++                      maxLength={120}
++                      onChange={(event) =>
++                        setPerson((value) => ({
++                          ...value,
++                          name: event.target.value,
++                        }))
++                      }
++                    />
++                    <TextField
++                      label="Фамилия"
++                      id="profile-surname"
++                      value={person.surname}
++                      maxLength={120}
++                      onChange={(event) =>
++                        setPerson((value) => ({
++                          ...value,
++                          surname: event.target.value,
++                        }))
++                      }
++                    />
++                    <NumberField
++                      label="Возраст"
++                      id="profile-age"
++                      min={14}
++                      max={120}
++                      step={1}
++                      value={person.age}
++                      onChange={(value) =>
++                        setPerson((value_) => ({ ...value_, age: value }))
++                      }
++                    />
++                    <TextField
++                      label="Город"
++                      id="profile-city"
++                      value={person.city}
++                      maxLength={120}
++                      onChange={(event) =>
++                        setPerson((value) => ({
++                          ...value,
++                          city: event.target.value,
++                        }))
++                      }
++                    />
++                    <TextField
++                      label="Род деятельности"
++                      id="profile-occupation"
++                      value={person.occupation}
++                      maxLength={120}
++                      onChange={(event) =>
++                        setPerson((value) => ({
++                          ...value,
++                          occupation: event.target.value,
++                        }))
++                      }
++                    />
++                  </FieldGrid>
++                  <Muted>
++                    Имя, фамилию, возраст, город и род деятельности агент видит
++                    в своём контексте.
++                  </Muted>
++
++                  <TextAreaField
++                    label="О себе"
++                    id="profile-summary"
++                    value={summary}
++                    onChange={(event) => setSummary(event.target.value)}
++                    rows={3}
++                    maxLength={4000}
++                    hint="Передаётся агенту как «Профиль владельца»."
++                  />
++
++                  <Row>
++                    <Button htmlType="submit" disabled={profileActions.busy}>
++                      Сохранить профиль
++                    </Button>
++                  </Row>
++                </Form>
++              )}
++            </Section>
++
++            <Section aria-labelledby="appearance-heading">
++              <SectionTitle id="appearance-heading">Оформление</SectionTitle>
++              <ThemePanel
++                backgroundAction={
+                   <Row>
+                     <Upload
+                       accept="image/*"
+@@ -458,15 +655,15 @@ export default function Settings() {
+                       beforeUpload={(file) => {
+                         if (!file.type.startsWith('image/')) {
+                           profileActions.setError(
+-                            'Фото должно быть изображением.',
++                            'Файл должен быть изображением.',
+                           );
+                           return false;
+                         }
+                         if (file.size > PHOTO_MAX_BYTES) {
+-                          profileActions.setError('Фото больше 10 МБ.');
++                          profileActions.setError('Файл больше 10 МБ.');
+                           return false;
+                         }
+-                        void uploadPhoto(file);
++                        void uploadBackgroundFile(file);
+                         return false;
+                       }}
+                     >
+@@ -474,129 +671,211 @@ export default function Settings() {
+                         variant="secondary"
+                         disabled={profileActions.busy}
+                       >
+-                        Загрузить фото
++                        Загрузить фон
+                       </Button>
+                     </Upload>
+-                    <Muted>JPG или PNG, до 10 МБ.</Muted>
++                    {hasBackground ? (
++                      <Button
++                        variant="danger"
++                        disabled={profileActions.busy}
++                        onClick={removeBackground}
++                      >
++                        Убрать фон
++                      </Button>
++                    ) : null}
+                   </Row>
+-                </div>
+-              </PersonRow>
+-
+-              <FieldGrid>
+-                <TextField
+-                  label="Логин"
+-                  id="profile-login"
+-                  value={me.data?.username ?? ''}
+-                  readOnly
+-                  hint="Логин используется для входа и здесь не меняется."
+-                />
+-                <div>
+-                  <TextField
+-                    label="Пароль"
+-                    id="profile-password-placeholder"
+-                    value="••••••••"
+-                    readOnly
+-                    hint="Сменить пароль можно кнопкой ниже."
++                }
++              />
++            </Section>
++          </Column>
++
++          <Column>
++            <Section aria-labelledby="notifications-heading">
++              <SectionTitle id="notifications-heading">
++                Уведомления
++              </SectionTitle>
++              <ErrorNote error={notifActions.error ?? pushActions.error} form />
++              <Note note={notifActions.note ?? pushActions.note} />
++              {notifSettings.loading && notifSettings.data === null ? (
++                <Loading />
++              ) : (
++                <Form onSubmit={(event) => void saveNotifications(event)}>
++                  <CheckboxField
++                    label="Напоминания о событиях и задачах"
++                    id="notif-reminders"
++                    checked={reminders}
++                    onChange={setReminders}
+                   />
+-                </div>
+-                <TextField
+-                  label="Имя"
+-                  id="profile-name"
+-                  value={person.name}
+-                  maxLength={120}
+-                  onChange={(event) =>
+-                    setPerson((value) => ({
+-                      ...value,
+-                      name: event.target.value,
+-                    }))
+-                  }
+-                  hint="Агент увидит имя в своём контексте."
+-                />
+-                <NumberField
+-                  label="Возраст"
+-                  id="profile-age"
+-                  min={14}
+-                  max={120}
+-                  step={1}
+-                  value={person.age}
+-                  onChange={(value) =>
+-                    setPerson((value_) => ({ ...value_, age: value }))
+-                  }
+-                  hint="От 14 до 120 лет."
+-                />
+-                <TextField
+-                  label="Город"
+-                  id="profile-city"
+-                  value={person.city}
+-                  maxLength={120}
+-                  onChange={(event) =>
+-                    setPerson((value) => ({
+-                      ...value,
+-                      city: event.target.value,
+-                    }))
+-                  }
+-                />
+-                <TextField
+-                  label="Род деятельности"
+-                  id="profile-occupation"
+-                  value={person.occupation}
+-                  maxLength={120}
+-                  onChange={(event) =>
+-                    setPerson((value) => ({
+-                      ...value,
+-                      occupation: event.target.value,
+-                    }))
+-                  }
++                  <TimeRangeField
++                    label="Тихие часы"
++                    id="notif-quiet"
++                    start={quietStart === '' ? null : quietStart}
++                    end={quietEnd === '' ? null : quietEnd}
++                    onChange={({ start, end }) => {
++                      setQuietStart(start ?? '');
++                      setQuietEnd(end ?? '');
++                    }}
++                    hint="24-часовой формат; задайте обе границы или оставьте обе пустыми."
++                  />
++                  <NumberField
++                    label="Лимит push в день"
++                    id="notif-max-push"
++                    min={0}
++                    max={50}
++                    step={1}
++                    value={maxPush}
++                    onChange={(value) => setMaxPush(value ?? null)}
++                    hint="0 — push не отправлять, лента продолжает работать."
++                  />
++                  <Row>
++                    <Button
++                      htmlType="submit"
++                      disabled={notifActions.busy || maxPush === null}
++                    >
++                      Сохранить настройки
++                    </Button>
++                  </Row>
++                </Form>
++              )}
++
++              <Rule />
++              <SubTitle>Push в браузере</SubTitle>
++              {pushSettings.loading && push === null ? <Loading /> : null}
++              {push === null ? null : (
++                <>
++                  <PushRow>
++                    <Badge
++                      label={
++                        !push.enabled
++                          ? 'Push выключен'
++                          : push.subscribed
++                            ? 'Подписан'
++                            : 'Не подписан'
++                      }
++                      tone={
++                        !push.enabled
++                          ? 'neutral'
++                          : push.subscribed
++                            ? 'ok'
++                            : 'warn'
++                      }
++                    />
++                    {push.enabled ? (
++                      push.subscribed ? (
++                        <Button
++                          variant="secondary"
++                          disabled={pushActions.busy}
++                          onClick={() => void disablePush()}
++                        >
++                          Отключить push
++                        </Button>
++                      ) : (
++                        <Button
++                          variant="secondary"
++                          disabled={
++                            pushActions.busy ||
++                            !pushSupported() ||
++                            !push.public_key
++                          }
++                          onClick={() => void enablePush()}
++                        >
++                          Включить push
++                        </Button>
++                      )
++                    ) : null}
++                  </PushRow>
++                  {!push.enabled ? (
++                    <Alert kind="warning">
++                      Push не настроен на сервере: задайте
++                      ATLAS_VAPID_PUBLIC_KEY, ATLAS_VAPID_PRIVATE_KEY и
++                      ATLAS_VAPID_SUBJECT и перезапустите сервер. Напоминания
++                      продолжат появляться в ленте «Сегодня».
++                    </Alert>
++                  ) : null}
++                  {!pushSupported() ? (
++                    <Muted>
++                      Браузер не поддерживает web push — напоминания останутся в
++                      ленте.
++                    </Muted>
++                  ) : null}
++                  <Muted>
++                    На iPhone push работает только в установленной PWA (iOS
++                    16.4+): Safari → «Поделиться» → «На экран Домой».
++                  </Muted>
++                </>
++              )}
++            </Section>
++
++            <Section aria-labelledby="system-heading">
++              <SectionTitle id="system-heading">Система</SectionTitle>
++
++              <SubTitle>LLM (ключ пользователя)</SubTitle>
++              <ErrorNote error={llm.error} />
++              {llm.loading && llm.data === null ? (
++                <Loading />
++              ) : (
++                <LlmSettingsForm
++                  key={`llm-${llm.data?.base_url ?? ''}-${llm.data?.model ?? ''}-${llm.data?.masked ?? ''}-${llm.data?.configured === true ? 1 : 0}`}
++                  variant="settings"
++                  initial={llm.data}
++                  onSaved={llm.reload}
+                 />
+-              </FieldGrid>
+-
+-              <TextAreaField
+-                label="Сводка профиля"
+-                id="profile-summary"
+-                value={summary}
+-                onChange={(event) => setSummary(event.target.value)}
+-                rows={3}
+-                maxLength={4000}
+-                hint="Передаётся агенту как «Профиль владельца»."
+-              />
+-
+-              <Collapse
+-                items={[
+-                  {
+-                    key: 'profile-json',
+-                    label: 'Дополнительно: данные профиля (JSON)',
+-                    children: (
+-                      <TextAreaField
+-                        label="Данные профиля (JSON)"
+-                        id="profile-data"
+-                        value={profileData}
+-                        onChange={(event) => setProfileData(event.target.value)}
+-                        rows={8}
+-                        spellCheck={false}
+-                        hint="Свободный JSON: типизированные поля выше имеют приоритет."
+-                      />
+-                    ),
+-                  },
+-                ]}
+-              />
++              )}
++
++              <Rule />
++              <SubTitle>Яндекс.Диск</SubTitle>
++              <ErrorNote error={actions.error ?? back.error} form />
++              {yadiskNote ? <Note note={yadiskNote} /> : null}
++              {settings.loading && data === null ? (
++                <Loading />
++              ) : data === null ? null : (
++                <Muted>
++                  {data.configured
++                    ? `Подключён. Токен: ${data.masked ?? '***'}`
++                    : 'Не подключён — оригиналы больше 20 МБ хранятся на сервере.'}
++                </Muted>
++              )}
+ 
+-              <Row>
+-                <Button htmlType="submit" disabled={profileActions.busy}>
+-                  Сохранить профиль
+-                </Button>
+-                <Button
+-                  variant="secondary"
+-                  onClick={() => {
+-                    setPasswordError(null);
+-                    setPasswordOpen(true);
+-                  }}
+-                >
+-                  Изменить пароль
+-                </Button>
+-              </Row>
+-            </Form>
+-          )}
+-        </Section>
++              {data?.configured ? (
++                <Row>
++                  <Button
++                    variant="secondary"
++                    onClick={remove}
++                    disabled={actions.busy}
++                  >
++                    Отключить Яндекс.Диск
++                  </Button>
++                </Row>
++              ) : (
++                <>
++                  <Row>
++                    <Button
++                      variant="primary"
++                      onClick={() => void connect()}
++                      disabled={
++                        actions.busy || oauth.data?.oauth_configured === false
++                      }
++                    >
++                      Подключить Яндекс.Диск
++                    </Button>
++                  </Row>
++                  {oauth.data?.oauth_configured === false ? (
++                    <Alert kind="warning">
++                      OAuth на сервере не настроен: задайте переменные окружения{' '}
++                      <code>YANDEX_CLIENT_ID</code> и{' '}
++                      <code>YANDEX_CLIENT_SECRET</code> (ClientID и Client
++                      secret приложения Яндекса) и перезапустите сервер.
++                    </Alert>
++                  ) : null}
++                  <Muted>
++                    Откроется страница Яндекса: вход и разрешение на доступ к
++                    файлам. Токен хранится на сервере в зашифрованном виде.
++                  </Muted>
++                </>
++              )}
++            </Section>
++          </Column>
++        </Grid>
+ 
+         <Modal
+           open={passwordOpen}
+@@ -644,214 +923,6 @@ export default function Settings() {
+             />
+           </Form>
+         </Modal>
+-
+-        <Section aria-labelledby="notifications-heading">
+-          <SectionTitle id="notifications-heading">Уведомления</SectionTitle>
+-          <ErrorNote error={notifActions.error} form />
+-          <Note note={notifActions.note} />
+-          {notifSettings.loading && notifSettings.data === null ? (
+-            <Loading />
+-          ) : (
+-            <Form onSubmit={(event) => void saveNotifications(event)}>
+-              <CheckboxField
+-                label="Напоминания о событиях и задачах"
+-                id="notif-reminders"
+-                checked={reminders}
+-                onChange={setReminders}
+-              />
+-              <Row>
+-                <TimeField
+-                  label="Тихие часы: начало"
+-                  id="notif-quiet-start"
+-                  value={quietStart === '' ? null : quietStart}
+-                  onChange={(next) => setQuietStart(next ?? '')}
+-                  hint="24-часовой формат; задайте обе границы."
+-                />
+-                <TimeField
+-                  label="Тихие часы: конец"
+-                  id="notif-quiet-end"
+-                  value={quietEnd === '' ? null : quietEnd}
+-                  onChange={(next) => setQuietEnd(next ?? '')}
+-                />
+-              </Row>
+-              <NumberField
+-                label="Лимит push в день"
+-                id="notif-max-push"
+-                min={0}
+-                max={50}
+-                step={1}
+-                value={maxPush}
+-                onChange={(value) => setMaxPush(value ?? null)}
+-                hint="В тихие часы уведомление попадает в ленту, но push не отправляется. 0 — push не отправлять, лента работает."
+-              />
+-              <Row>
+-                <Button
+-                  htmlType="submit"
+-                  disabled={notifActions.busy || maxPush === null}
+-                >
+-                  Сохранить
+-                </Button>
+-              </Row>
+-            </Form>
+-          )}
+-        </Section>
+-
+-        <Section aria-labelledby="push-heading">
+-          <SectionTitle id="push-heading">Push в браузере</SectionTitle>
+-          <ErrorNote error={pushActions.error} form />
+-          <Note note={pushActions.note} />
+-          {pushSettings.loading && pushSettings.data === null ? (
+-            <Loading />
+-          ) : null}
+-          {pushSettings.data === null ? null : (
+-            <>
+-              <Row>
+-                <Badge
+-                  label={
+-                    !pushSettings.data.enabled
+-                      ? 'Push выключен'
+-                      : pushSettings.data.subscribed
+-                        ? 'Подписан'
+-                        : 'Не подписан'
+-                  }
+-                  tone={
+-                    !pushSettings.data.enabled
+-                      ? 'neutral'
+-                      : pushSettings.data.subscribed
+-                        ? 'ok'
+-                        : 'warn'
+-                  }
+-                />
+-              </Row>
+-              {!pushSettings.data.enabled ? (
+-                <Alert kind="warning">
+-                  Push не настроен на сервере: задайте ATLAS_VAPID_PUBLIC_KEY,
+-                  ATLAS_VAPID_PRIVATE_KEY и ATLAS_VAPID_SUBJECT и перезапустите
+-                  сервер. Напоминания продолжат появляться в ленте «Сегодня».
+-                </Alert>
+-              ) : null}
+-              {pushSettings.data.enabled ? (
+-                <Row>
+-                  {pushSettings.data.subscribed ? (
+-                    <Button
+-                      disabled={pushActions.busy}
+-                      onClick={() => void disablePush()}
+-                    >
+-                      Отключить push
+-                    </Button>
+-                  ) : (
+-                    <Button
+-                      disabled={
+-                        pushActions.busy ||
+-                        !pushSupported() ||
+-                        !pushSettings.data.public_key
+-                      }
+-                      onClick={() => void enablePush()}
+-                    >
+-                      Включить push
+-                    </Button>
+-                  )}
+-                </Row>
+-              ) : null}
+-              {!pushSupported() ? (
+-                <Muted>
+-                  Браузер не поддерживает web push — напоминания останутся в
+-                  ленте.
+-                </Muted>
+-              ) : null}
+-            </>
+-          )}
+-          <Muted>
+-            На iPhone push работает только в установленной PWA (iOS 16.4+):
+-            Safari → «Поделиться» → «На экран Домой». Основной канал напоминаний
+-            — лента в разделе «Сегодня».
+-          </Muted>
+-        </Section>
+-
+-        <Section aria-labelledby="yadisk-heading">
+-          <SectionTitle id="yadisk-heading">Яндекс.Диск</SectionTitle>
+-          {settings.loading && data === null ? (
+-            <Loading />
+-          ) : data === null ? null : (
+-            <Muted>
+-              {data.configured
+-                ? `Подключён. Токен: ${data.masked ?? '***'}`
+-                : 'Не подключён — оригиналы больше 20 МБ хранятся на сервере.'}
+-            </Muted>
+-          )}
+-
+-          <Row>
+-            <Button
+-              variant="primary"
+-              onClick={() => void connect()}
+-              disabled={actions.busy || oauth.data?.oauth_configured === false}
+-            >
+-              Подключить Яндекс.Диск
+-            </Button>
+-            {data?.configured ? (
+-              <Button onClick={remove} disabled={actions.busy}>
+-                Отключить
+-              </Button>
+-            ) : null}
+-          </Row>
+-
+-          {oauth.data?.oauth_configured === false ? (
+-            <Alert kind="warning">
+-              OAuth на сервере не настроен: задайте переменные окружения{' '}
+-              <code>YANDEX_CLIENT_ID</code> и <code>YANDEX_CLIENT_SECRET</code>{' '}
+-              (ClientID и Client secret приложения Яндекса) и перезапустите
+-              сервер. До этого доступен ручной токен ниже.
+-            </Alert>
+-          ) : null}
+-
+-          <Muted>
+-            Откроется страница Яндекса: вход и разрешение на доступ к файлам.
+-            Токен хранится на сервере в зашифрованном виде. Если кнопка выше не
+-            сработала (OAuth не настроен на сервере) — используйте токен вручную
+-            ниже.
+-          </Muted>
+-
+-          <Collapse
+-            items={[
+-              {
+-                key: 'token',
+-                label: 'Вставить токен вручную',
+-                children: (
+-                  <Form onSubmit={save}>
+-                    <TextField
+-                      label="Новый токен Яндекс.Диска"
+-                      id="yadisk-token"
+-                      type="password"
+-                      autoComplete="off"
+-                      value={token}
+-                      onChange={(event) => setToken(event.target.value)}
+-                      maxLength={1024}
+-                    />
+-                    <Row>
+-                      <Button
+-                        htmlType="submit"
+-                        disabled={actions.busy || token.trim() === ''}
+-                      >
+-                        Сохранить токен
+-                      </Button>
+-                    </Row>
+-                    <Muted>
+-                      Запасной способ, если вход через Яндекс недоступен. Токен
+-                      шифруется на сервере ключом ATLAS_FERNET_KEY; если
+-                      сохранение недоступно, ключ нужно задать в окружении
+-                      сервера.
+-                    </Muted>
+-                  </Form>
+-                ),
+-              },
+-            ]}
+-          />
+-
+-          <Muted>
+-            Оригиналы больше 20 МБ выгружаются в Яндекс.Диск; без токена они
+-            остаются на сервере.
+-          </Muted>
+-        </Section>
+       </Stack>
+     </PageFrame>
+   );
+diff --git a/web/src/shared/ui/controls.tsx b/web/src/shared/ui/controls.tsx
+index 57fb17e2..d542dedf 100644
+--- a/web/src/shared/ui/controls.tsx
++++ b/web/src/shared/ui/controls.tsx
+@@ -292,6 +292,18 @@ const PickerWrap = styled.div`
+   }
+ `;
+ 
++/** Две границы времени в одной строке: «начало — конец». */
++const RangeRow = styled.div`
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
++  gap: 8px;
++  align-items: center;
++`;
++
++const RangeDash = styled.span`
++  color: var(--faint);
++`;
++
+ const SelectWrap = styled.div`
+   && .ant-select {
+     width: 100%;
+@@ -805,6 +817,68 @@ export function TimeField({
+   );
+ }
+ 
++/**
++ * Две границы времени в одном поле: «с — до». Пустое значение — `null`.
++ * Границы контролируются вызывающей стороной, как у `TimeField`.
++ */
++export function TimeRangeField({
++  label,
++  id,
++  hint,
++  error,
++  start,
++  end,
++  minuteStep = 15,
++  onChange,
++}: FieldProps & {
++  start?: string | null | undefined;
++  end?: string | null | undefined;
++  minuteStep?: TimePickerProps['minuteStep'];
++  onChange?: (value: { start: string | null; end: string | null }) => void;
++}) {
++  const inputId = useFieldId(label, id, undefined);
++  const startValue = parseTime(start);
++  const endValue = parseTime(end);
++  return (
++    <Field label={label} htmlFor={inputId} hint={hint} error={error}>
++      <RangeRow>
++        <PickerWrap>
++          <AntTimePicker
++            {...(inputId ? { id: inputId } : {})}
++            value={startValue}
++            format="HH:mm"
++            minuteStep={minuteStep}
++            allowClear
++            aria-label="Начало"
++            onChange={(next) =>
++              onChange?.({
++                start: next ? next.format('HH:mm') : null,
++                end: end ?? null,
++              })
++            }
++          />
++        </PickerWrap>
++        <RangeDash aria-hidden="true">—</RangeDash>
++        <PickerWrap>
++          <AntTimePicker
++            value={endValue}
++            format="HH:mm"
++            minuteStep={minuteStep}
++            allowClear
++            aria-label="Конец"
++            onChange={(next) =>
++              onChange?.({
++                start: start ?? null,
++                end: next ? next.format('HH:mm') : null,
++              })
++            }
++          />
++        </PickerWrap>
++      </RangeRow>
++    </Field>
++  );
++}
++
+ function formatDate(value: Dayjs, withTime: boolean): string {
+   return withTime
+     ? value.format('YYYY-MM-DDTHH:mm:ss')
+diff --git a/web/src/shared/ui/index.tsx b/web/src/shared/ui/index.tsx
+index e80261ab..fe14fd2a 100644
+--- a/web/src/shared/ui/index.tsx
++++ b/web/src/shared/ui/index.tsx
+@@ -23,6 +23,7 @@ export {
+   TextAreaField,
+   TextField,
+   TimeField,
++  TimeRangeField,
+   Tooltip,
+   Upload,
+ } from './controls';
+@@ -51,7 +52,7 @@ export { TaskCreateModal, TaskForm } from './TaskForm';
+ export type { TaskFormValue } from './TaskForm';
+ export { RRuleField } from './RRuleField';
+ export { ToastProvider, useToast } from './toast';
+-export { NotificationBell } from './notifications';
++export { ErrorsBell, NotificationMenu } from './notifications';
+ export { TreeList } from './TreeList';
+ export type { TreeNode } from './TreeList';
+ export { WidgetHost, registerWidget } from './WidgetHost';
+diff --git a/web/src/shared/ui/notifications.tsx b/web/src/shared/ui/notifications.tsx
+index c39b86ff..8b733f94 100644
+--- a/web/src/shared/ui/notifications.tsx
++++ b/web/src/shared/ui/notifications.tsx
+@@ -1,7 +1,10 @@
+ import styled from '@emotion/styled';
+-import { Bell, X } from 'lucide-react';
+-import { useEffect, useRef, useState } from 'react';
++import { Bell, TriangleAlert, X } from 'lucide-react';
++import { useCallback, useEffect, useRef, useState } from 'react';
+ import { createPortal } from 'react-dom';
++import { Link } from 'react-router';
++import { api } from '../api';
++import type { NotificationsResponse } from '../api';
+ import {
+   dismissNotification,
+   markAllRead,
+@@ -9,7 +12,7 @@ import {
+ } from '../lib/notify';
+ import type { AppNotification, NotificationKind } from '../lib/notify';
+ 
+-/** Колокольчик и локальная панель уведомлений (ТЗ R1.3), без серверных запросов. */
++/** Колокольчик ошибок (локальная панель, ТЗ R1.3) и лента серверных уведомлений. */
+ 
+ const KIND_COLOR: Record<NotificationKind, string> = {
+   success: 'var(--ok)',
+@@ -309,6 +312,40 @@ const ReadAll = styled.button`
+   }
+ `;
+ 
++const FeedDot = styled.span<{ $read: boolean }>`
++  width: 8px;
++  height: 8px;
++  margin-top: 5px;
++  border-radius: 50%;
++  flex: none;
++  background: ${({ $read }) => ($read ? 'transparent' : 'var(--accent)')};
++  box-shadow: ${({ $read }) =>
++    $read ? 'inset 0 0 0 1px var(--border-strong)' : 'none'};
++`;
++
++const AllLink = styled(Link)`
++  display: inline-flex;
++  align-items: center;
++  min-height: 30px;
++  padding: 0 10px;
++  border: 1px solid var(--border);
++  border-radius: 9px;
++  background: var(--sunken);
++  color: var(--text);
++  font-size: 12.5px;
++  text-decoration: none;
++
++  &:hover {
++    border-color: var(--border-strong);
++    background: var(--hover);
++  }
++
++  &:focus-visible {
++    outline: 2px solid var(--accent);
++    outline-offset: 2px;
++  }
++`;
++
+ function NotificationRow({ item }: { item: AppNotification }) {
+   return (
+     <Item>
+@@ -331,7 +368,7 @@ function NotificationRow({ item }: { item: AppNotification }) {
+   );
+ }
+ 
+-export function NotificationBell() {
++export function ErrorsBell() {
+   const items = useNotifications();
+   const [open, setOpen] = useState(false);
+   const rootRef = useRef<HTMLDivElement>(null);
+@@ -378,48 +415,46 @@ export function NotificationBell() {
+       <BellButton
+         ref={buttonRef}
+         type="button"
+-        aria-label={
+-          unread > 0 ? `Уведомления, непрочитанных: ${unread}` : 'Уведомления'
+-        }
++        aria-label={unread > 0 ? `Ошибки, непрочитанных: ${unread}` : 'Ошибки'}
+         aria-expanded={open}
+-        {...(open ? { 'aria-controls': 'atlas-notification-panel' } : {})}
++        {...(open ? { 'aria-controls': 'atlas-error-panel' } : {})}
+         onClick={() => setOpen((value) => !value)}
+       >
+-        <Bell size={18} aria-hidden="true" />
++        <TriangleAlert size={18} aria-hidden="true" />
+         {unread > 0 ? (
+           <Count aria-hidden="true">{unread > 99 ? '99+' : unread}</Count>
+         ) : null}
+       </BellButton>
+       <SrOnly aria-live="polite">
+         {unread > 0
+-          ? `Непрочитанных уведомлений: ${unread}`
+-          : 'Нет непрочитанных уведомлений'}
++          ? `Непрочитанных ошибок: ${unread}`
++          : 'Нет непрочитанных ошибок'}
+       </SrOnly>
+ 
+       {open
+         ? createPortal(
+             <Panel
+-              id="atlas-notification-panel"
++              id="atlas-error-panel"
+               ref={panelRef}
+               tabIndex={-1}
+               role="region"
+-              aria-label="Уведомления"
++              aria-label="Ошибки"
+             >
+               <Head>
+                 <HeadTitle>
+-                  Уведомления
++                  Ошибки
+                   {unread > 0 ? ` · ${unreadLabel(unread)}` : ''}
+                 </HeadTitle>
+                 <CloseBtn
+                   type="button"
+-                  aria-label="Закрыть панель уведомлений"
++                  aria-label="Закрыть панель ошибок"
+                   onClick={close}
+                 >
+                   <X size={16} aria-hidden="true" />
+                 </CloseBtn>
+               </Head>
+               {items.length === 0 ? (
+-                <Empty>Пока нет уведомлений.</Empty>
++                <Empty>Пока нет ошибок.</Empty>
+               ) : (
+                 <List>
+                   {items.map((item) => (
+@@ -449,3 +484,157 @@ export function NotificationBell() {
+     </Wrap>
+   );
+ }
++
++/**
++ * Кнопка-иконка серверных уведомлений: несколько последних записей и «Все».
++ * Данные запрашиваются при открытии и по событию `atlas:notifications`.
++ */
++export function NotificationMenu() {
++  const [open, setOpen] = useState(false);
++  const [data, setData] = useState<NotificationsResponse | null>(null);
++  const rootRef = useRef<HTMLDivElement>(null);
++  const buttonRef = useRef<HTMLButtonElement>(null);
++  const panelRef = useRef<HTMLElement>(null);
++
++  const load = useCallback(() => {
++    api<NotificationsResponse>(
++      '/api/notifications?limit=4',
++      {},
++      { silent: true },
++    )
++      .then(setData)
++      .catch(() => {
++        // Лента — украшение шапки: страница уведомлений покажет ошибку сама.
++      });
++  }, []);
++
++  useEffect(() => {
++    load();
++    const refresh = () => load();
++    window.addEventListener('atlas:notifications', refresh);
++    return () => window.removeEventListener('atlas:notifications', refresh);
++  }, [load]);
++
++  useEffect(() => {
++    if (open) {
++      load();
++    }
++  }, [open, load]);
++
++  function close(): void {
++    setOpen(false);
++    buttonRef.current?.focus();
++  }
++
++  useEffect(() => {
++    if (!open) {
++      return;
++    }
++    function onKey(event: KeyboardEvent): void {
++      if (event.key === 'Escape') {
++        setOpen(false);
++        buttonRef.current?.focus();
++      }
++    }
++    function onPointerDown(event: PointerEvent): void {
++      const target = event.target;
++      if (!(target instanceof Node)) {
++        return;
++      }
++      const insideRoot = rootRef.current?.contains(target) === true;
++      const insidePanel = panelRef.current?.contains(target) === true;
++      if (!insideRoot && !insidePanel) {
++        setOpen(false);
++      }
++    }
++    window.addEventListener('keydown', onKey);
++    document.addEventListener('pointerdown', onPointerDown);
++    return () => {
++      window.removeEventListener('keydown', onKey);
++      document.removeEventListener('pointerdown', onPointerDown);
++    };
++  }, [open]);
++
++  const items = data?.items ?? [];
++  const unread = data?.unread_count ?? 0;
++
++  return (
++    <Wrap ref={rootRef}>
++      <BellButton
++        ref={buttonRef}
++        type="button"
++        aria-label={
++          unread > 0 ? `Уведомления, непрочитанных: ${unread}` : 'Уведомления'
++        }
++        aria-expanded={open}
++        {...(open ? { 'aria-controls': 'atlas-notification-panel' } : {})}
++        onClick={() => setOpen((value) => !value)}
++      >
++        <Bell size={18} aria-hidden="true" />
++        {unread > 0 ? (
++          <Count aria-hidden="true">{unread > 99 ? '99+' : unread}</Count>
++        ) : null}
++      </BellButton>
++
++      {open
++        ? createPortal(
++            <Panel
++              id="atlas-notification-panel"
++              ref={panelRef}
++              tabIndex={-1}
++              role="region"
++              aria-label="Уведомления"
++            >
++              <Head>
++                <HeadTitle>
++                  Уведомления
++                  {unread > 0 ? ` · ${unreadLabel(unread)}` : ''}
++                </HeadTitle>
++                <CloseBtn
++                  type="button"
++                  aria-label="Закрыть панель уведомлений"
++                  onClick={close}
++                >
++                  <X size={16} aria-hidden="true" />
++                </CloseBtn>
++              </Head>
++              {data === null ? (
++                <Empty>Загружаем…</Empty>
++              ) : items.length === 0 ? (
++                <Empty>Пока нет уведомлений.</Empty>
++              ) : (
++                <List>
++                  {items.map((item) => (
++                    <Item key={item.id}>
++                      <FeedDot
++                        $read={item.read_at !== null}
++                        aria-hidden="true"
++                      />
++                      <ItemBody>
++                        <ItemTitle>{item.title}</ItemTitle>
++                        <ItemText>{item.body}</ItemText>
++                        <ItemTime
++                          title={new Date(item.created_at).toLocaleString(
++                            'ru-RU',
++                          )}
++                        >
++                          {relativeTime(item.created_at)}
++                        </ItemTime>
++                      </ItemBody>
++                    </Item>
++                  ))}
++                </List>
++              )}
++              <Foot>
++                <FootNote>Последние с сервера</FootNote>
++                <AllLink to="/notifications" onClick={close}>
++                  Все
++                </AllLink>
++              </Foot>
++            </Panel>,
++            document.body,
++          )
++        : null}
++    </Wrap>
++  );
++}
+diff --git a/web/src/shared/ui/theme.tsx b/web/src/shared/ui/theme.tsx
+index 964174fc..1638fbc5 100644
+--- a/web/src/shared/ui/theme.tsx
++++ b/web/src/shared/ui/theme.tsx
+@@ -144,57 +144,71 @@ export function ThemeModeSwitch() {
+   );
+ }
+ 
+-/** Настройки внешнего вида: режим, акцент, фон, эффекты. */
+-export function ThemePanel() {
++/**
++ * Настройки внешнего вида: режим, акцент и эффекты в одной строке, фон —
++ * в одной строке с переданным действием (загрузка своего фона).
++ */
++export function ThemePanel({
++  backgroundAction,
++}: {
++  backgroundAction?: ReactNode;
++}) {
+   const { prefs, setPrefs } = useTheme();
+   return (
+     <Menu>
+       <ThemeModeSwitch />
+-      <Section>
+-        <SectionTitle>Акцент</SectionTitle>
+-        <Swatches>
+-          {ACCENT_PRESETS.map((color) => (
+-            <Swatch
+-              key={color}
+-              type="button"
+-              style={{ background: color }}
+-              aria-label={`Акцент ${color}`}
+-              aria-pressed={prefs.accent === color}
+-              onClick={() => setPrefs({ ...prefs, accent: color })}
+-            />
+-          ))}
+-          <ColorPicker
+-            value={prefs.accent}
+-            onChangeComplete={(color) =>
+-              setPrefs({ ...prefs, accent: color.toHexString() })
+-            }
++      <Pair>
++        <Section>
++          <SectionTitle>Акцент</SectionTitle>
++          <Swatches>
++            {ACCENT_PRESETS.map((color) => (
++              <Swatch
++                key={color}
++                type="button"
++                style={{ background: color }}
++                aria-label={`Акцент ${color}`}
++                aria-pressed={prefs.accent === color}
++                onClick={() => setPrefs({ ...prefs, accent: color })}
++              />
++            ))}
++            <PickerSlot>
++              <ColorPicker
++                value={prefs.accent}
++                onChangeComplete={(color) =>
++                  setPrefs({ ...prefs, accent: color.toHexString() })
++                }
++              />
++            </PickerSlot>
++          </Swatches>
++        </Section>
++        <EffectsSection>
++          <SectionTitle>Эффекты</SectionTitle>
++          <Switch
++            aria-label="Стеклянные эффекты"
++            checked={prefs.effects}
++            onChange={(effects) => setPrefs({ ...prefs, effects })}
+           />
+-        </Swatches>
+-      </Section>
++        </EffectsSection>
++      </Pair>
+       <Section>
+         <SectionTitle>Фон</SectionTitle>
+-        <Segmented<BackgroundPreset>
+-          block
+-          value={prefs.background}
+-          options={[
+-            { value: 'none', label: 'Нет' },
+-            { value: 'aurora', label: 'Аврора' },
+-            { value: 'mist', label: 'Дымка' },
+-            { value: 'night', label: 'Ночь' },
+-          ]}
+-          onChange={(background) => setPrefs({ ...prefs, background })}
+-        />
++        <BackgroundRow>
++          <Grow>
++            <Segmented<BackgroundPreset>
++              block
++              value={prefs.background}
++              options={[
++                { value: 'none', label: 'Нет' },
++                { value: 'aurora', label: 'Аврора' },
++                { value: 'mist', label: 'Дымка' },
++                { value: 'night', label: 'Ночь' },
++              ]}
++              onChange={(background) => setPrefs({ ...prefs, background })}
++            />
++          </Grow>
++          {backgroundAction}
++        </BackgroundRow>
+       </Section>
+-      <SwitchSection>
+-        <SectionTitle>Эффекты</SectionTitle>
+-        <Switch
+-          aria-label="Стеклянные эффекты"
+-          checked={prefs.effects}
+-          checkedChildren="Стекло"
+-          unCheckedChildren="Без стекла"
+-          onChange={(effects) => setPrefs({ ...prefs, effects })}
+-        />
+-      </SwitchSection>
+     </Menu>
+   );
+ }
+@@ -210,11 +224,32 @@ const Section = styled.div`
+   gap: 8px;
+ `;
+ 
+-/** Секция с компактным контролом (Switch), а не растянутым на всю ширину. */
+-const SwitchSection = styled(Section)`
++/** Акцент занимает всю строку, эффекты — фиксированная колонка справа. */
++const Pair = styled.div`
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) auto;
++  gap: 14px;
++  align-items: start;
++`;
++
++/** Свитч остаётся штатного размера antd и не растягивается на колонку. */
++const EffectsSection = styled(Section)`
+   justify-items: start;
+ `;
+ 
++/** Пресеты фона и действие с фоном (загрузка/сброс) — в одной строке. */
++const BackgroundRow = styled.div`
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px;
++  align-items: center;
++`;
++
++const Grow = styled.div`
++  flex: 1 1 240px;
++  min-width: 0;
++`;
++
+ const SectionTitle = styled.h2`
+   margin: 0;
+   color: var(--faint);
+@@ -226,9 +261,20 @@ const SectionTitle = styled.h2`
+ 
+ const Swatches = styled.div`
+   display: flex;
+-  flex-wrap: wrap;
++  flex-wrap: nowrap;
+   gap: 6px;
+   align-items: center;
++
++  /* На узком экране строка не помещается — переносим, чтобы не было скролла. */
++  @media (max-width: 560px) {
++    flex-wrap: wrap;
++  }
++`;
++
++/** Пикер чуть отделён от пресетов цвета. */
++const PickerSlot = styled.span`
++  display: inline-flex;
++  margin-left: 4px;
+ `;
+ 
+ const Swatch = styled.button`
