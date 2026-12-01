@@ -3,7 +3,7 @@ id: T-A508FBF6
 project: atlas
 epic: E-47FF66EB
 title: "Верхний правый остров: ошибки, уведомления, задания; Профиль и Настройки одной страницей"
-status: needs_review
+status: done
 type: feature
 size: XL
 priority: medium
@@ -31,7 +31,7 @@ plan_version: 2
 report: docs/reports/T-A508FBF6.md
 assignee: agent
 created_at: 2026-12-01T18:41:25.283Z
-updated_at: 2026-12-01T20:34:22.899Z
+updated_at: 2026-12-01T20:34:55.706Z
 ---
 
 # Верхний правый остров: ошибки, уведомления, задания; Профиль и Настройки одной страницей
