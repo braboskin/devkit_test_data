@@ -3,7 +3,7 @@ id: T-BBDBCE3C
 project: atlas
 epic: null
 title: "UI: компактная «Сводка», минвысота Ганта 10 строк, мобильный Space-дашборд"
-status: planned
+status: in_progress
 type: feature
 size: XL
 priority: high
@@ -26,9 +26,9 @@ verification:
 depends_on: []
 plan_version: 1
 report: docs/reports/T-BBDBCE3C.md
-assignee: null
+assignee: agent
 created_at: 2026-12-02T09:27:51.506Z
-updated_at: 2026-12-02T10:44:58.344Z
+updated_at: 2026-12-02T10:44:58.797Z
 ---
 
 # UI: компактная «Сводка», минвысота Ганта 10 строк, мобильный Space-дашборд
