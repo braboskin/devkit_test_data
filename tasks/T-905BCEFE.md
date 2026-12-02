@@ -27,11 +27,11 @@ verification:
   - arch-python
 depends_on:
   - T-C567D53C
-plan_version: 0
+plan_version: 2
 report: docs/reports/T-905BCEFE.md
 assignee: null
 created_at: 2026-12-02T14:05:00.761Z
-updated_at: 2026-12-02T14:05:00.761Z
+updated_at: 2026-12-02T14:38:39.872Z
 ---
 
 # ПК-агент: автозапуск воркера для двух аккаунтов на одном ПК
