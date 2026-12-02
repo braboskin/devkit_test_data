@@ -26,7 +26,7 @@ plan_version: 1
 report: docs/reports/T-EE03FB74.md
 assignee: agent
 created_at: 2026-12-02T10:12:32.853Z
-updated_at: 2026-12-02T11:49:57.397Z
+updated_at: 2026-12-02T11:56:35.685Z
 ---
 
 # Глобальный поиск (Ctrl+K): палитра ищет все сущности, а не только файлы
