@@ -3,7 +3,7 @@ id: T-EE03FB74
 project: atlas
 epic: null
 title: "Глобальный поиск (Ctrl+K): палитра ищет все сущности, а не только файлы"
-status: done
+status: shipped
 type: bug
 size: S
 priority: high
@@ -26,7 +26,7 @@ plan_version: 1
 report: docs/reports/T-EE03FB74.md
 assignee: owner
 created_at: 2026-12-02T10:12:32.853Z
-updated_at: 2026-12-02T12:15:19.818Z
+updated_at: 2026-12-02T12:25:00.829Z
 ---
 
 # Глобальный поиск (Ctrl+K): палитра ищет все сущности, а не только файлы
