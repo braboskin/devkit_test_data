@@ -4,8 +4,8 @@ type: report
 title: Отчёт T-905BCEFE
 task: T-905BCEFE
 status: final
-created_at: 2026-12-02T15:34:30.084Z
-updated_at: 2026-12-02T15:34:30.084Z
+created_at: 2026-12-02T15:56:09.327Z
+updated_at: 2026-12-02T15:56:09.327Z
 ---
 
 # T-905BCEFE — Автозапуск двух профилей воркера на одном ПК
@@ -13,8 +13,9 @@ updated_at: 2026-12-02T15:34:30.084Z
 Тип `feature`, фактический размер `S` (поле `M` в devkit оставлено от v1).
 Ветка `devkit/T-905BCEFE` от `main@7777c353`. Коммиты: `e1becd2d` (фича),
 `93a28bab` (таргетинг `-Login`), `fdafaa9f` (PID/`-Status`/тесты),
-`4986daed` (format). Git HEAD `4986daed`; devkit codeSha:
-`07e82cd785542e9a352e8b9a43d107d5e7cf0046`.
+`4986daed` (format), `48cfa256` (абсолютный `-Config` в автозагрузке,
+чистка логов теста). Git HEAD `48cfa256`; devkit codeSha:
+`4c15bbf5a5188c8242da673084157553dfefd867`.
 План: `plans/T-905BCEFE/v2.md`, approved; v1 (полный агент) заменён.
 
 ## Что сделано
@@ -58,21 +59,21 @@ scope — план v2. Задачу не пересоздавали; файлы 
 
 ## Проверки
 
-Все 10 обязательных проверок — `passed` на codeSha `07e82cd7…`
-(git HEAD `4986daed`):
+Все 10 обязательных проверок — `passed` на codeSha `4c15bbf5…`
+(git HEAD `48cfa256`):
 
 | Проверка | check id | Результат |
 | --- | --- | --- |
-| `web-build` | `CH-efebda29340e` | exit 0, vite build |
-| `typecheck-web` | `CH-581f9f76de80` | exit 0, `tsc --noEmit` |
-| `lint-web` | `CH-f0a7ab3d8a6d` | exit 0, `eslint .` |
-| `arch-web` | `CH-717cac1590d1` | exit 0, `steiger ./src` |
-| `e2e` | `CH-311453f337a6` | exit 0, 112 passed (1.6m) |
-| `a11y` | `CH-975e63419e4b` | exit 0, 28 passed (43.0s) |
-| `unit-tests` | `CH-d86f9807a687` | exit 0, 513 tests OK (339s) |
-| `lint-python` | `CH-fa55134ead4b` | exit 0, ruff check + format |
-| `typecheck-python` | `CH-e046bce3a623` | exit 0, mypy, 147 files |
-| `arch-python` | `CH-39db5d85e136` | exit 0, 4 tests OK |
+| `web-build` | `CH-d452c94dd03b` | exit 0, vite build |
+| `typecheck-web` | `CH-3be7303c8915` | exit 0, `tsc --noEmit` |
+| `lint-web` | `CH-0d723c10b1eb` | exit 0, `eslint .` |
+| `arch-web` | `CH-633206cde123` | exit 0, `steiger ./src` |
+| `e2e` | `CH-97422f4f4c79` | exit 0, 112 passed (1.7m) |
+| `a11y` | `CH-0901f5afd2b2` | exit 0, 28 passed (41.7s) |
+| `unit-tests` | `CH-4d4cfe0503cc` | exit 0, 513 tests OK |
+| `lint-python` | `CH-cba21a292cad` | exit 0, ruff check + format |
+| `typecheck-python` | `CH-949e8036eab8` | exit 0, mypy, 147 files |
+| `arch-python` | `CH-bb88f91c07a9` | exit 0, 4 tests OK |
 
 Точечно:
 
@@ -113,8 +114,13 @@ scope — план v2. Задачу не пересоздавали; файлы 
   `-Status` показывает stderr; PID хранит start-time, чужой процесс не
   убивается; `-InstallStartup` сохраняет `-Config`; dry-run не создаёт каталог;
   тест реально поднимает два процесса и проверяет разные PID.
-- **Повторная проверка** исправлений на `4986daed` запрошена у skeptic; `done`
-  ставит владелец.
+- **skeptic (повторная проверка, `4986daed`)**: pass по B1–B5/M1–M5;
+  блокирующих нет. Остаточные замечания закрыты в `48cfa256`: абсолютный
+  `-Config` в `.cmd`, чистка логов теста; `PYTHONIOENCODING=utf-8` для
+  `--login`; дубль запуска после `-Login` убран. Не покрыто тестом: реальный
+  `-Login` (проверен вручную через заглушку pair-сервера), реальный ребут и
+  Startup; M4 (`-Start` возвращает 0 при пропущенном профиле) — принят как R8.
+- `done` ставит владелец.
 
 ## Риски
 
