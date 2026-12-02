@@ -22,11 +22,11 @@ verification:
   - typecheck-python
   - arch-python
 depends_on: []
-plan_version: 0
+plan_version: 1
 report: docs/reports/T-EE03FB74.md
 assignee: null
 created_at: 2026-12-02T10:12:32.853Z
-updated_at: 2026-12-02T10:40:44.171Z
+updated_at: 2026-12-02T11:47:40.852Z
 ---
 
 # Глобальный поиск (Ctrl+K): палитра ищет все сущности, а не только файлы
