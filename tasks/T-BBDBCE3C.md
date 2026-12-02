@@ -28,7 +28,7 @@ plan_version: 1
 report: docs/reports/T-BBDBCE3C.md
 assignee: owner
 created_at: 2026-12-02T09:27:51.506Z
-updated_at: 2026-12-02T11:34:49.972Z
+updated_at: 2026-12-02T11:35:42.944Z
 ---
 
 # UI: компактная «Сводка», минвысота Ганта 10 строк, мобильный Space-дашборд

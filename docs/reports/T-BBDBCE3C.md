@@ -4,15 +4,15 @@ type: report
 title: Отчёт T-BBDBCE3C
 task: T-BBDBCE3C
 status: final
-created_at: 2026-12-02T10:53:44.974Z
-updated_at: 2026-12-02T10:53:44.974Z
+created_at: 2026-12-02T11:35:42.944Z
+updated_at: 2026-12-02T11:35:42.944Z
 ---
 
 # T-BBDBCE3C — компактная «Сводка», Гант по содержимому, Space-карточки
 
 План: `plans/T-BBDBCE3C/v1.md` (`PL-c3ecb87b49`), утверждён владельцем
-2026-12-02. Ветка `devkit/T-BBDBCE3C`, base `f267a8e0` (T-A43933ED, `done`),
-HEAD `b41c19e7`, devkit codeSha `944e6376a1010cd47ed2b86d1a6dfc0872acf67b`.
+2026-12-02. Ветка `devkit/T-BBDBCE3C`, base `f267a8e0` (T-A43933ED, shipped),
+HEAD `11af50d1`, devkit codeSha `fe171534d48e7e27f9994fe137502f36b6c4f7f7`.
 
 ## Что сделано
 
@@ -23,7 +23,7 @@ HEAD `b41c19e7`, devkit codeSha `944e6376a1010cd47ed2b86d1a6dfc0872acf67b`.
   нет.
 - **Гант без пустоты.** Удалён замер высоты от вьюпорта (`fillHeight`,
   ResizeObserver, ref): высота = `min(строк, 10) * 38 + 104`. 5 задач → 294px,
-  20 задач → 484px с внутренним скроллом, 0 задач → 200px, поиск/группировка
+  20 задач → 484px с внутренним скроллом, 0 задач → 200px; поиск и группировка
   пересчитывают высоту.
 - **Space — только разделы карточками.** Убраны KPI, «Фокус на сегодня»,
   события и сферы (не дублируем Главную). Шесть карточек: Дневник, Календарь,
@@ -35,14 +35,20 @@ HEAD `b41c19e7`, devkit codeSha `944e6376a1010cd47ed2b86d1a6dfc0872acf67b`.
   «Задачи»/KPI, hrefs разделов. `a11y.spec.ts`: маршрут `/space` в аудит.
   Мутационная проверка: `ROW_HEIGHT` 38→60 валит оба теста Ганта
   (464 > 360 и 704 > 500), после отката — зелёные.
-- **Стенд.** `web/dist` собран из `repo/atlas` на HEAD (`index-B_26KHM5.js`);
-  UI принят владельцем на `http://127.0.0.1:8000` (641×1071 итерации 1–3).
+- **CI.** Первый ship (PR #59) упал только на `prettier --check` в
+  `e2e/project-tasks.spec.ts` (локальный `format-web` — необязательная
+  проверка профиля, его не гоняли). Исправлено коммитом `11af50d1`,
+  `prettier --check .` чист; проверки перезаписаны на новый коммит. PR #59
+  закрывается, выпуск — новым PR.
+- **Стенд.** `web/dist` собран из `repo/atlas` на HEAD; UI принят владельцем на
+  `http://127.0.0.1:8000` (641×1071, итерации 1–3).
 
 ## Изменения
 
 Коммиты: `55e1a083` (сводка + Гант + первый Space), `aedeee5e` (Гант по числу
 задач, Space только разделы), `1ff7bfe0` (крупные карточки с описаниями),
-`b41c19e7` (e2e-проверки). Diff `f267a8e0..HEAD`: 7 файлов, `+445/−230`.
+`b41c19e7` (e2e-проверки), `11af50d1` (prettier). Diff `f267a8e0..HEAD`:
+7 файлов, `+443/−230`.
 
 - `web/src/pages/projects/ui/ProjectPage.tsx`, `web/src/pages/projects/ui/layout.tsx`
   — компактная сводка, свои стили вместо antd Row/Col/Flex/Typography;
@@ -56,47 +62,50 @@ Backend, модели, миграции, API-контракты, `shared/api`, �
 
 ## Проверки
 
-Прогнаны в `repo/atlas` (cwd профиля) на HEAD `b41c19e7`; check-события
-привязаны к codeSha `944e6376a1010cd47ed2b86d1a6dfc0872acf67b`.
+Прогнаны в `repo/atlas` (cwd профиля) на HEAD `11af50d1`; check-события
+привязаны к codeSha `fe171534d48e7e27f9994fe137502f36b6c4f7f7`.
 
 | Проверка | Команда | Результат | check id |
 | --- | --- | --- | --- |
-| web-build | `npm run build` | exit 0, vite build ok | `CH-f041c6ebe960` |
-| typecheck-web | `npx tsc --noEmit` | exit 0 | `CH-4ea97b823f38` |
-| lint-web | `npx eslint .` | exit 0 | `CH-9cc2cbd357e1` |
-| arch-web | `npx steiger ./src` | exit 0 | `CH-a6e4b4708c5e` |
-| e2e | `npx playwright test --grep-invert "axe:"` | exit 0, **110 passed** (1.6m) | `CH-fb7b7d5c307c` |
-| a11y | `npx playwright test a11y.spec.ts` | exit 0, **28 passed** (41s) | `CH-5258b87aaafc` |
-| unit-tests | `.venv\Scripts\python.exe -m unittest discover -s tests` | exit 0, **491 OK** (288s) | `CH-0d5bc32990d1` |
-| lint-python | `ruff check .` + `ruff format --check .` | exit 0 / exit 0 | `CH-3dbb320f98e4` |
-| typecheck-python | `mypy` | exit 0 | `CH-4e2d423606e0` |
-| arch-python | `unittest tests.test_architecture` | exit 0, 4 OK | `CH-0bad7eaea984` |
+| web-build | `npm run build` | exit 0, vite build ok | `CH-11aca96759ea` |
+| typecheck-web | `npx tsc --noEmit` | exit 0 | `CH-6b0a0feccba4` |
+| lint-web | `npx eslint .` | exit 0 | `CH-f8a543f6f69d` |
+| arch-web | `npx steiger ./src` | exit 0 | `CH-90d7170d5aa1` |
+| e2e | `npx playwright test --grep-invert "axe:"` | exit 0, **110 passed** (1.7m) | `CH-7c5af3a446e9` |
+| a11y | `npx playwright test a11y.spec.ts` | exit 0, **28 passed** (42s) | `CH-bbdd03c2794f` |
+| unit-tests | `.venv\Scripts\python.exe -m unittest discover -s tests` | exit 0, **491 OK** (299s) | `CH-483df346c032` |
+| lint-python | `ruff check .` + `ruff format --check .` | exit 0 / exit 0 | `CH-434f42a884d0` |
+| typecheck-python | `mypy` | exit 0 | `CH-824f24d186e6` |
+| arch-python | `unittest tests.test_architecture` | exit 0, 4 OK | `CH-a2042eb56db8` |
+
+Дополнительно вне списка обязательных: `npx prettier --check .` — exit 0
+(это и уронило первый PR).
 
 Нюанс окружения (не к коду): первый прогон шёл в изолированном worktree, где
 понадобились junction `.venv` и `.tools` (tesseract) — без `.tools` падали 2
 ingest-теста. Финальные проверки — в `repo/atlas`, где оба каталога на месте.
 
 Что не проверено автоматически: визуальная компоновка на 360/768/1440px
-(проверялась вручную/скриншотами; e2e фиксирует структуру и отсутствие
-горизонтального скролла косвенно), реальные данные на стенде — смотрел
+(проверялась скриншотами/владельцем), реальные данные на стенде — смотрел
 владелец.
 
 ## Риски
 
-- **R1. T-A43933ED: `done`, но ship не выполнен.** `origin/main` = `42f4d619`,
-  ветка T-A43933ED не запушена, PR нет. Ветка T-BBDBCE3C стоит на её коммите
-  `f267a8e0` и содержит его целиком. **Ship T-BBDBCE3C — только после ship
-  T-A43933ED**; иначе её редизайн (дневник, Главная, обзоры) уйдёт в main
-  атрибутированным моей задаче. При мердже конфликтов не ожидается: база
-  T-BBDBCE3C — ровно tip T-A43933ED.
+- **R1. Повторный выпуск.** PR #59 с коммитом `b41c19e7` остался открытым и
+  красным; ship создаёт новый PR, поэтому #59 нужно закрыть до повторного
+  `devkit task ship` (иначе GitHub вернёт «PR already exists»). CI на новом
+  коммите `11af50d1` ожидается зелёным: единственная причина падения —
+  prettier, локально исправлен.
 - **R2. Визуальный acceptance.** Автотесты проверяют структуру и размеры
   контейнера Ганта, но не «красоту»; финальную визуальную приёмку даёт
   владелец на стенде.
 - **R3. Общий стенд.** `repo/atlas/web/dist` — единственный артефакт стенда;
-  сборка другой сессии перезапишет его. Текущий финальный билд —
-  `index-B_26KHM5.js`.
+  сборка другой сессии перезапишет его. Стенд собран на HEAD `11af50d1`.
 - **R4. Жёсткие константы Ганта.** `ROW_HEIGHT=38`, `CHROME_HEIGHT=104`
   проверены e2e-диапазонами; при смене темы/размера строк SVAR тесты и
   константы надо обновлять вместе.
-- **R5. Откат.** Только web-файлы и e2e: `git revert` коммитов `55e1a083`,
-  `aedeee5e`, `1ff7bfe0`, `b41c19e7` + пересборка `web`; миграций и данных нет.
+- **R5. Ship заблокируется после 3 неудач** (devkit). Сейчас была 1 неудача;
+  повторный выпуск — вторая попытка. `ship reset` — только владелец.
+- **R6. Откат.** Только web-файлы и e2e: `git revert` коммитов `55e1a083`,
+  `aedeee5e`, `1ff7bfe0`, `b41c19e7`, `11af50d1` + пересборка `web`; миграций
+  и данных нет.
