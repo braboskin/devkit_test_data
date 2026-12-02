@@ -24,11 +24,11 @@ verification:
   - typecheck-python
   - arch-python
 depends_on: []
-plan_version: 0
+plan_version: 1
 report: docs/reports/T-BBDBCE3C.md
 assignee: null
 created_at: 2026-12-02T09:27:51.506Z
-updated_at: 2026-12-02T09:27:51.506Z
+updated_at: 2026-12-02T10:03:10.453Z
 ---
 
 # UI: компактная «Сводка», минвысота Ганта 10 строк, мобильный Space-дашборд
