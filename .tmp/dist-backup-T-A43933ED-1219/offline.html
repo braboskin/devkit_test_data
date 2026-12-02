@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Нет сети — Atlas Chat</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        background: #f1f5f9;
+        color: #0f172a;
+        line-height: 1.5;
+      }
+      main {
+        max-width: 32rem;
+        padding: 1.5rem;
+        border: 1px solid #64748b;
+        border-radius: 10px;
+        background: #ffffff;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.35rem;
+      }
+      p {
+        margin: 0 0 1rem;
+        color: #475569;
+      }
+      a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0.4rem 0.9rem;
+        border-radius: 8px;
+        background: #1d4ed8;
+        color: #ffffff;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      :focus-visible {
+        outline: 3px solid #0f172a;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Нет сети</h1>
+      <p>
+        Оболочка Atlas Chat доступна офлайн, но данные появятся после
+        подключения. Проверьте сеть и повторите — сохранённые данные подтянутся
+        автоматически.
+      </p>
+      <a href="/">Повторить</a>
+    </main>
+  </body>
+</html>

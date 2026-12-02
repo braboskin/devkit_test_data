@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#334155" />
+    <link
+      rel="preload"
+      href="/fonts/roboto-condensed-cyrillic-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/roboto-condensed-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <style>html{background:#07080a}html[data-theme=light]{background:#f7f8fa}</style>
+    <meta
+      name="description"
+      content="Atlas — личная операционная система: интересы, проекты, люди, задачи, календарь и знания."
+    />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon-192.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <title>Atlas</title>
+    <script>
+      // Тема до первого кадра: без вспышки светлой при тёмной.
+      (function () {
+        try {
+          var prefs = JSON.parse(localStorage.getItem('atlas.theme') || '{}');
+          var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var mode =
+            prefs.mode === 'dark' || prefs.mode === 'light'
+              ? prefs.mode
+              : dark
+                ? 'dark'
+                : 'light';
+          var root = document.documentElement;
+          root.dataset.theme = mode;
+          if (prefs.background) {
+            root.dataset.bg = prefs.background;
+          }
+          if (prefs.effects === false) {
+            root.dataset.effects = 'off';
+          }
+          if (
+            typeof prefs.accent === 'string' &&
+            /^#[0-9a-f]{6}$/i.test(prefs.accent)
+          ) {
+            root.style.setProperty('--accent', prefs.accent);
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) {
+              meta.setAttribute('content', prefs.accent);
+            }
+          }
+        } catch (error) {
+          // Битые настройки — тема по умолчанию.
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-CbVMoTCE.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-XKyaHtl9.js">
+    <link rel="modulepreload" crossorigin href="/assets/emotion-styled.browser.esm-S1j3W3-y.js">
+    <link rel="modulepreload" crossorigin href="/assets/createLucideIcon-CJupnsQi.js">
+    <link rel="modulepreload" crossorigin href="/assets/theme-Cm9WJ44k.js">
+    <link rel="modulepreload" crossorigin href="/assets/rrule-CHgbn9PS.js">
+    <link rel="modulepreload" crossorigin href="/assets/ui-DMujB0O5.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-l_ErkTHB.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Для работы Atlas нужен включённый JavaScript.</noscript>
+  </body>
+</html>
