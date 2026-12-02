@@ -15,11 +15,11 @@ scope:
   - .env.example
 verification: []
 depends_on: []
-plan_version: 0
+plan_version: 1
 report: docs/reports/T-1AFFB3C4.md
 assignee: null
 created_at: 2026-12-02T18:46:41.762Z
-updated_at: 2026-12-02T18:46:41.762Z
+updated_at: 2026-12-02T20:29:22.001Z
 ---
 
 # docs: README, DEPLOY и STAND для релиза 0.1
