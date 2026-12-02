@@ -1,0 +1,3290 @@
+diff --git a/app/backend/features/growth/review.py b/app/backend/features/growth/review.py
+index 19e20079..91d43829 100644
+--- a/app/backend/features/growth/review.py
++++ b/app/backend/features/growth/review.py
+@@ -1,60 +1,200 @@
+ """Обзоры (A7/A8, FR-13): детерминированные summary и рекомендации.
+ 
+-Текст собирается по правилам из `growth.snapshot`, без обязательного LLM;
+-повтор за период не создаёт строку — unique `(owner_id, dedupe_key)`.
++Факты считаются из БД строго за период обзора: отметки привычек, записи
++метрик и дневника, задачи со сроком в периоде. Цели показывают текущий
++прогресс — историю прогресса по периодам БД не хранит. Повтор за период не
++создаёт строку — unique `(owner_id, dedupe_key)`.
+ """
+ 
+ from __future__ import annotations
+ 
++from calendar import monthrange
+ from datetime import date, datetime, timedelta
+ from typing import Any
+ 
++from sqlalchemy import func
+ from sqlalchemy.exc import IntegrityError
+ from sqlalchemy.orm import Session
+ 
+-from app.backend.models import Document, Metric, MetricEntry, Review, User
++from app.backend.lib import pm
++from app.backend.models import (
++    Document,
++    Goal,
++    Habit,
++    HabitLog,
++    JournalEntry,
++    Metric,
++    MetricEntry,
++    Review,
++    Task,
++    User,
++)
+ 
+ from . import snapshot
+ 
+-REVIEW_KINDS = ("review.daily", "review.weekly")
++REVIEW_KINDS = (
++    "review.daily",
++    "review.weekly",
++    "review.quarterly",
++    "review.yearly",
++)
++REVIEW_PREFIXES = {
++    "review.daily": "День",
++    "review.weekly": "Неделя",
++    "review.quarterly": "Квартал",
++    "review.yearly": "Год",
++}
+ # Срок ближе горизонта и прогресс меньше половины — цель «отстаёт».
+ BEHIND_HORIZON_DAYS = 7
+-# Нет отметок/записей дольше — рекомендация.
+-QUIET_DAYS = 7
+ 
+ 
+ def _period(kind: str, now: datetime) -> tuple[date, date]:
+-    """День или ISO-неделя пн 00:00 … вс 24:00."""
++    """День, ISO-неделя пн–вс, квартал или календарный год."""
++    day = now.date()
+     if kind == "review.weekly":
+-        monday = now.date() - timedelta(days=now.date().weekday())
++        monday = day - timedelta(days=day.weekday())
+         return monday, monday + timedelta(days=6)
+-    return now.date(), now.date()
++    if kind == "review.quarterly":
++        first_month = ((day.month - 1) // 3) * 3 + 1
++        last_month = first_month + 2
++        return (
++            date(day.year, first_month, 1),
++            date(day.year, last_month, monthrange(day.year, last_month)[1]),
++        )
++    if kind == "review.yearly":
++        return date(day.year, 1, 1), date(day.year, 12, 31)
++    return day, day
++
++
++def _facts(db: Session, user: User, now: datetime, kind: str) -> dict[str, Any]:
++    """Показатели за период обзора + текущее состояние целей и документов."""
++    start_day, end_day = _period(kind, now)
++    start = datetime.combine(start_day, datetime.min.time())
++    end = datetime.combine(end_day + timedelta(days=1), datetime.min.time())
+ 
++    goals = (
++        db.query(Goal)
++        .filter(Goal.owner_id == user.id, Goal.status == "active")
++        .order_by(Goal.id)
++        .all()
++    )
++    habits = db.query(Habit).filter(Habit.owner_id == user.id).order_by(Habit.id).all()
++    logs = (
++        db.query(HabitLog)
++        .filter(
++            HabitLog.owner_id == user.id,
++            HabitLog.date >= start_day,
++            HabitLog.date <= end_day,
++        )
++        .all()
++    )
++    done_logs = [row for row in logs if row.done]
++    marked = {row.habit_id for row in done_logs}
++
++    metrics = (
++        db.query(Metric).filter(Metric.owner_id == user.id).order_by(Metric.id).all()
++    )
++    entries = (
++        db.query(MetricEntry.metric_id)
++        .filter(
++            MetricEntry.owner_id == user.id,
++            MetricEntry.value_num.isnot(None),
++            MetricEntry.ts >= start,
++            MetricEntry.ts < end,
++        )
++        .all()
++    )
++    with_entries = {row.metric_id for row in entries}
+ 
+-def _summary(kind: str, data: dict[str, Any]) -> str:
+-    goals = data["goals"]
++    journal_count = (
++        db.query(func.count(JournalEntry.id))
++        .filter(
++            JournalEntry.owner_id == user.id,
++            JournalEntry.date >= start_day,
++            JournalEntry.date <= end_day,
++        )
++        .scalar()
++        or 0
++    )
++    tasks_due = (
++        db.query(func.count(Task.id))
++        .filter(Task.owner_id == user.id, Task.due_at >= start, Task.due_at < end)
++        .scalar()
++        or 0
++    )
++    tasks_done = (
++        db.query(func.count(Task.id))
++        .filter(
++            Task.owner_id == user.id,
++            Task.due_at >= start,
++            Task.due_at < end,
++            Task.status == "done",
++        )
++        .scalar()
++        or 0
++    )
++    overdue = (
++        db.query(func.count(Task.id))
++        .filter(
++            Task.owner_id == user.id,
++            Task.due_at.isnot(None),
++            Task.due_at < now,
++            Task.status.notin_(pm.CLOSED_STATUSES),
++        )
++        .scalar()
++        or 0
++    )
++    on_review = (
++        db.query(func.count(Document.id))
++        .filter(Document.owner_id == user.id, Document.status == "needs_review")
++        .scalar()
++        or 0
++    )
++
++    return {
++        "goals": [
++            {
++                "title": goal.title,
++                "progress": snapshot.goal_progress(goal),
++                "due_at": goal.due_at,
++            }
++            for goal in goals
++        ],
++        "silent_habits": [habit.title for habit in habits if habit.id not in marked],
++        "habit_marks": len(done_logs),
++        "habits_marked": len(marked),
++        "habits_total": len(habits),
++        "journal": int(journal_count),
++        "metric_entries": len(entries),
++        "silent_metrics": [
++            metric.name for metric in metrics if metric.id not in with_entries
++        ],
++        "tasks": {
++            "due": int(tasks_due),
++            "done": int(tasks_done),
++            "overdue": int(overdue),
++        },
++        "documents_review": int(on_review),
++    }
++
++
++def _summary(kind: str, facts: dict[str, Any]) -> str:
++    goals = facts["goals"]
+     progress = sum(goal["progress"] for goal in goals) / len(goals) if goals else 0.0
+-    marked = sum(1 for habit in data["habits"] if habit["today"])
+     parts = [
+-        f"Цели: {len(goals)} активных, средний прогресс {round(progress * 100)}%",
+-        f"Привычки: отмечено {marked} из {len(data['habits'])} сегодня",
+-        f"Метрики: {len(data['metrics'])}",
+-        f"Дневник: {data['journal']['count']} записей",
+-        f"Задачи: просрочено {data['tasks']['overdue']},"
+-        f" на сегодня {data['tasks']['today']}",
++        f"Цели: {len(goals)} активных, прогресс сейчас {round(progress * 100)}%",
++        f"Привычки: {facts['habit_marks']} отметок"
++        f" ({facts['habits_marked']} из {facts['habits_total']})",
++        f"Метрики: {facts['metric_entries']} записей",
++        f"Дневник: {facts['journal']} записей",
++        f"Задачи: {facts['tasks']['due']} в периоде,"
++        f" выполнено {facts['tasks']['done']};"
++        f" просрочено сейчас {facts['tasks']['overdue']}",
+     ]
+-    prefix = "Неделя" if kind == "review.weekly" else "День"
++    prefix = REVIEW_PREFIXES.get(kind, "День")
+     return f"{prefix}: " + "; ".join(parts)
+ 
+ 
+-def _needs_review(db: Session, owner_id: str) -> int:
+-    return (
+-        db.query(Document.id)
+-        .filter(Document.owner_id == owner_id, Document.status == "needs_review")
+-        .count()
+-    )
+-
+-
+ def _avg(
+     db: Session, owner_id: str, metric_id: int, start: datetime, end: datetime
+ ) -> float | None:
+@@ -72,30 +212,32 @@ def _avg(
+     return round(sum(values) / len(values), 4) if values else None
+ 
+ 
+-def _weekly_metrics(db: Session, user: User, now: datetime) -> list[str]:
+-    """Сравнение средних метрик неделя-к-неделе (A7)."""
+-    monday = now.date() - timedelta(days=now.date().weekday())
+-    start = datetime.combine(monday, datetime.min.time())
+-    previous_start = start - timedelta(days=7)
++def _period_metrics(db: Session, user: User, now: datetime, kind: str) -> list[str]:
++    """Сравнение средних метрик с предыдущим периодом той же длины (A7)."""
++    start_day, end_day = _period(kind, now)
++    days = (end_day - start_day).days + 1
++    start = datetime.combine(start_day, datetime.min.time())
++    end = start + timedelta(days=days)
++    previous_start = start - timedelta(days=days)
+     tips: list[str] = []
+     for metric in (
+         db.query(Metric).filter(Metric.owner_id == user.id).order_by(Metric.id)
+     ):
+-        current = _avg(db, user.id, metric.id, start, start + timedelta(days=7))
++        current = _avg(db, user.id, metric.id, start, end)
+         previous = _avg(db, user.id, metric.id, previous_start, start)
+         if current is not None and previous is not None and current < previous:
+             tips.append(
+                 f"Метрика «{metric.name}»: {current:g} против {previous:g}"
+-                " на прошлой неделе"
++                " в прошлом периоде"
+             )
+     return tips
+ 
+ 
+ def _recommendations(
+-    db: Session, user: User, kind: str, now: datetime, data: dict[str, Any]
++    db: Session, user: User, kind: str, now: datetime, facts: dict[str, Any]
+ ) -> list[str]:
+     tips: list[str] = []
+-    for goal in data["goals"]:
++    for goal in facts["goals"]:
+         due_at = goal["due_at"]
+         if due_at is None:
+             continue
+@@ -113,28 +255,27 @@ def _recommendations(
+                 f" прогресс {round(goal['progress'] * 100)}%"
+                 f" при сроке {due_at:%d.%m.%Y}"
+             )
+-    for habit in data["habits"]:
+-        last = habit["last_log"]
+-        if last is None or last < now.date() - timedelta(days=QUIET_DAYS):
+-            tips.append(
+-                f"Привычка «{habit['title']}» без отметок более {QUIET_DAYS} дней"
+-            )
+-    for metric in data["metrics"]:
+-        last_ts = metric["last_ts"]
+-        if last_ts is None or last_ts < now - timedelta(days=QUIET_DAYS):
+-            tips.append(f"Метрика «{metric['name']}» без свежих записей")
+-    if data["tasks"]["overdue"]:
+-        tips.append(f"Просрочено задач: {data['tasks']['overdue']}")
+-    on_review = _needs_review(db, user.id)
+-    if on_review:
+-        tips.append(f"Документы на проверке: {on_review}")
+-    if kind == "review.weekly":
+-        tips.extend(_weekly_metrics(db, user, now))
++    for title in facts["silent_habits"]:
++        tips.append(f"Привычка «{title}» без отметок за период")
++    for name in facts["silent_metrics"]:
++        tips.append(f"Метрика «{name}» без записей за период")
++    pending = facts["tasks"]["due"] - facts["tasks"]["done"]
++    if pending > 0:
++        tips.append(f"Задач в периоде без выполнения: {pending}")
++    if facts["documents_review"]:
++        tips.append(f"Документы на проверке: {facts['documents_review']}")
++    if kind != "review.daily":
++        tips.extend(_period_metrics(db, user, now, kind))
+     return tips
+ 
+ 
+-def build(db: Session, user: User, kind: str, now: datetime) -> Review:
+-    """Собрать обзор за период; повтор возвращает существующую строку."""
++def build(
++    db: Session, user: User, kind: str, now: datetime, force: bool = False
++) -> Review:
++    """Собрать обзор за период; повтор возвращает существующую строку.
++
++    `force=True` пересобирает существующий обзор по актуальным данным периода.
++    """
+     if kind not in REVIEW_KINDS:
+         raise ValueError(f"unsupported review kind: {kind}")
+     period_start, period_end = _period(kind, now)
+@@ -144,18 +285,25 @@ def build(db: Session, user: User, kind: str, now: datetime) -> Review:
+         .filter(Review.owner_id == user.id, Review.dedupe_key == dedupe_key)
+         .first()
+     )
+-    if existing is not None:
++    if existing is not None and not force:
+         return existing
+-    data = snapshot.snapshot(db, user, now)
++    facts = _facts(db, user, now, kind)
+     # ponytail: summary и рекомендации детерминированные; LLM-обогащение текста
+-    # — отдельным шагом поверх готового snapshot, когда появится ключ и бюджет.
++    # — отдельным шагом поверх готовых фактов, когда появится ключ и бюджет.
++    if existing is not None:
++        existing.summary = _summary(kind, facts)
++        existing.recommendations = _recommendations(db, user, kind, now, facts)
++        existing.created_at = now
++        db.commit()
++        db.refresh(existing)
++        return existing
+     review = Review(
+         owner_id=user.id,
+         kind=kind,
+         period_start=period_start,
+         period_end=period_end,
+-        summary=_summary(kind, data),
+-        recommendations=_recommendations(db, user, kind, now, data),
++        summary=_summary(kind, facts),
++        recommendations=_recommendations(db, user, kind, now, facts),
+         dedupe_key=dedupe_key,
+         created_at=now,
+     )
+diff --git a/app/backend/features/growth/schemas.py b/app/backend/features/growth/schemas.py
+index fcd51749..6974c8f9 100644
+--- a/app/backend/features/growth/schemas.py
++++ b/app/backend/features/growth/schemas.py
+@@ -195,6 +195,8 @@ class ReviewOut(BaseModel):
+ 
+ class ReviewGenerateIn(BaseModel):
+     kind: str = Field(min_length=1, max_length=32)
++    # Пересобрать существующий обзор за период по актуальным данным.
++    force: bool = False
+ 
+ 
+ class GrowthSettingsOut(BaseModel):
+diff --git a/app/backend/features/growth/service.py b/app/backend/features/growth/service.py
+index 47877e75..83b58a24 100644
+--- a/app/backend/features/growth/service.py
++++ b/app/backend/features/growth/service.py
+@@ -495,7 +495,9 @@ def generate_review(db: Session, user: User, payload: ReviewGenerateIn) -> Revie
+             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+             detail="unsupported review kind",
+         )
+-    return review_service.build(db, user, payload.kind, config.now_local())
++    return review_service.build(
++        db, user, payload.kind, config.now_local(), payload.force
++    )
+ 
+ 
+ def get_review(db: Session, user: User, review_id: int) -> Review:
+diff --git a/tests/test_growth.py b/tests/test_growth.py
+index bff2fb3f..9ce9bd71 100644
+--- a/tests/test_growth.py
++++ b/tests/test_growth.py
+@@ -108,11 +108,11 @@ class GrowthAcceptanceTests(unittest.TestCase):
+         response = client.post("/api/auth/login", json=user)
+         self.assertEqual(response.status_code, 200, response.text)
+ 
+-    def _build(self, kind: str, now: datetime) -> dict:
++    def _build(self, kind: str, now: datetime, force: bool = False) -> dict:
+         """Review по правилам; значения снимаем до закрытия сессии."""
+         with self.app.state.SessionLocal() as db:
+             user = db.get(User, self.alice_id)
+-            row = review_service.build(db, user, kind, now)
++            row = review_service.build(db, user, kind, now, force)
+             return {
+                 "id": row.id,
+                 "kind": row.kind,
+@@ -584,7 +584,7 @@ class GrowthAcceptanceTests(unittest.TestCase):
+         self.assertEqual(weekly["period_start"], monday)
+         self.assertEqual(weekly["period_end"], monday + timedelta(days=6))
+         self.assertTrue(
+-            any("прошлой неделе" in tip for tip in weekly["recommendations"]),
++            any("прошлом периоде" in tip for tip in weekly["recommendations"]),
+             weekly["recommendations"],
+         )
+         # Повтор за ту же неделю — та же строка.
+@@ -598,6 +598,92 @@ class GrowthAcceptanceTests(unittest.TestCase):
+                 1,
+             )
+ 
++    # ---------- Обзоры: факты периода, квартал/год, force ----------
++
++    def test_period_reviews_count_only_period_facts(self) -> None:
++        with self.app.state.SessionLocal() as db:
++            habit = Habit(owner_id=self.alice_id, title="Зарядка", created_at=NOW)
++            metric = Metric(
++                owner_id=self.alice_id, name="Шаги", kind="number", created_at=NOW
++            )
++            db.add_all([habit, metric])
++            db.commit()
++            db.add_all(
++                [
++                    HabitLog(
++                        owner_id=self.alice_id,
++                        habit_id=habit.id,
++                        date=date(2026, 10, 5),
++                        done=True,
++                    ),
++                    HabitLog(
++                        owner_id=self.alice_id,
++                        habit_id=habit.id,
++                        date=date(2026, 10, 20),
++                        done=True,
++                    ),
++                    MetricEntry(
++                        metric_id=metric.id,
++                        owner_id=self.alice_id,
++                        ts=datetime(2026, 10, 10, 9, 0),
++                        value_num=5000.0,
++                    ),
++                    JournalEntry(
++                        owner_id=self.alice_id,
++                        date=date(2026, 10, 11),
++                        topic=None,
++                        content="x",
++                        created_at=NOW,
++                    ),
++                ]
++            )
++            db.commit()
++
++        daily = self._build("review.daily", NOW)
++        self.assertIn("Привычки: 0 отметок", daily["summary"])
++        self.assertIn("Дневник: 0 записей", daily["summary"])
++
++        quarter = self._build("review.quarterly", NOW)
++        self.assertEqual(quarter["period_start"], date(2026, 10, 1))
++        self.assertEqual(quarter["period_end"], date(2026, 12, 31))
++        self.assertIn("Квартал:", quarter["summary"])
++        self.assertIn("Привычки: 2 отметок", quarter["summary"])
++        self.assertIn("Метрики: 1 записей", quarter["summary"])
++        self.assertIn("Дневник: 1 записей", quarter["summary"])
++        self.assertNotIn("сегодня", quarter["summary"])
++
++        year = self._build("review.yearly", NOW)
++        self.assertEqual(year["period_start"], date(2026, 1, 1))
++        self.assertEqual(year["period_end"], date(2026, 12, 31))
++        self.assertIn("Год:", year["summary"])
++        self.assertIn("Привычки: 2 отметок", year["summary"])
++
++    def test_review_force_rebuilds_existing_period(self) -> None:
++        first = self._build("review.daily", NOW)
++        self.assertIn("Привычки: 0 отметок", first["summary"])
++
++        with self.app.state.SessionLocal() as db:
++            habit = Habit(owner_id=self.alice_id, title="Зарядка", created_at=NOW)
++            db.add(habit)
++            db.commit()
++            db.add(
++                HabitLog(
++                    owner_id=self.alice_id,
++                    habit_id=habit.id,
++                    date=NOW.date(),
++                    done=True,
++                )
++            )
++            db.commit()
++
++        cached = self._build("review.daily", NOW)
++        self.assertEqual(cached["id"], first["id"])
++        self.assertIn("Привычки: 0 отметок", cached["summary"])
++
++        rebuilt = self._build("review.daily", NOW, force=True)
++        self.assertEqual(rebuilt["id"], first["id"])
++        self.assertIn("Привычки: 1 отметок", rebuilt["summary"])
++
+     # ---------- AG9: расписание due и проактивные карточки ----------
+ 
+     def test_ag9_due_windows_and_cards(self) -> None:
+@@ -830,6 +916,12 @@ class GrowthAcceptanceTests(unittest.TestCase):
+             "/api/reviews/generate", json={"kind": "review.daily"}
+         )
+         self.assertEqual(repeated.json()["id"], review_id)
++        forced = self.alice.post(
++            "/api/reviews/generate",
++            json={"kind": "review.daily", "force": True},
++        )
++        self.assertEqual(forced.status_code, 200, forced.text)
++        self.assertEqual(forced.json()["id"], review_id)
+         self.assertEqual(
+             self.alice.post(
+                 "/api/reviews/generate", json={"kind": "review.monthly"}
+diff --git a/web/src/app/AppShell.tsx b/web/src/app/AppShell.tsx
+index d4d8015b..59e05df3 100644
+--- a/web/src/app/AppShell.tsx
++++ b/web/src/app/AppShell.tsx
+@@ -11,8 +11,8 @@ import {
+   ListChecks,
+   LogOut,
+   MessageSquare,
++  NotebookPen,
+   Search,
+-  Sparkles,
+   Users,
+ } from 'lucide-react';
+ import { useEffect, useState } from 'react';
+@@ -32,7 +32,7 @@ import { SearchOverlay } from './SearchOverlay';
+ 
+ const NAV = [
+   { to: '/', label: 'Главная', icon: Home, end: true },
+-  { to: '/growth', label: 'Развитие', icon: Sparkles },
++  { to: '/journal', label: 'Дневник', icon: NotebookPen },
+   { to: '/chat', label: 'Чат', icon: MessageSquare },
+   { to: '/calendar', label: 'Календарь', icon: Calendar },
+   { to: '/spheres', label: 'Сферы', icon: Compass },
+diff --git a/web/src/app/router.tsx b/web/src/app/router.tsx
+index 7dbe12c1..44ed8fc9 100644
+--- a/web/src/app/router.tsx
++++ b/web/src/app/router.tsx
+@@ -5,7 +5,7 @@ import AppShell from './AppShell';
+ import AgentsPage from '../pages/agents';
+ import ChatPage from '../pages/chat';
+ import { Files } from '../pages/files';
+-import Growth from '../pages/growth';
++import Journal from '../pages/journal';
+ import Home from '../pages/home';
+ import NotFound from '../pages/not-found';
+ import { SphereDetail, Spheres } from '../pages/spheres';
+@@ -43,7 +43,8 @@ export const router = createBrowserRouter([
+     element: <AppShell />,
+     children: [
+       { index: true, element: <Home /> },
+-      { path: 'growth', element: <Growth /> },
++      { path: 'journal', element: <Journal /> },
++      { path: 'growth', element: <Navigate to="/journal" replace /> },
+       { path: 'chat', element: <ChatRoute /> },
+       { path: 'chat/:id', element: <ChatRoute /> },
+       {
+diff --git a/web/src/pages/calendar/ui/Calendar.tsx b/web/src/pages/calendar/ui/Calendar.tsx
+index a195ba4a..332d6992 100644
+--- a/web/src/pages/calendar/ui/Calendar.tsx
++++ b/web/src/pages/calendar/ui/Calendar.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useMemo, useState } from 'react';
++import { useEffect, useMemo, useRef, useState } from 'react';
+ import type { FormEvent } from 'react';
+ import styled from '@emotion/styled';
+ import { useSearchParams } from 'react-router';
+@@ -93,6 +93,16 @@ function monthRange(date: string): { start: string; end: string } {
+   return { start: start.toISOString(), end: end.toISOString() };
+ }
+ 
++/** Неделя пн–вс вокруг даты: стартовый диапазон для вида «Неделя». */
++function weekRange(date: string): { start: string; end: string } {
++  const base = new Date(`${date}T00:00:00`);
++  const monday = new Date(base);
++  monday.setDate(base.getDate() - ((base.getDay() + 6) % 7));
++  const end = new Date(monday);
++  end.setDate(monday.getDate() + 7);
++  return { start: monday.toISOString(), end: end.toISOString() };
++}
++
+ function toServer(value: string): string {
+   if (!value) {
+     return value;
+@@ -117,9 +127,11 @@ interface DialogState {
+ export default function Calendar() {
+   const [params, setParams] = useSearchParams();
+   const view =
+-    (params.get('view') as CalendarView | 'agenda' | null) ?? 'dayGridMonth';
++    (params.get('view') as CalendarView | 'agenda' | null) ?? 'timeGridWeek';
+   const [date, setDate] = useState(params.get('date') ?? currentDate());
+-  const [range, setRange] = useState(() => monthRange(date));
++  const [range, setRange] = useState(() =>
++    view === 'timeGridWeek' ? weekRange(date) : monthRange(date),
++  );
+   const [hidden, setHidden] = useState<number[]>(() => {
+     try {
+       const raw = window.localStorage.getItem(HIDDEN_KEY);
+@@ -166,6 +178,36 @@ export default function Calendar() {
+       : !hidden.includes(event.sphere_id),
+   );
+ 
++  // Deep link с Главной: /calendar?view=timeGridWeek&date=…&event=ID.
++  const eventParam = params.get('event');
++  const openedEvent = useRef<number | null>(null);
++  useEffect(() => {
++    if (!eventParam) {
++      openedEvent.current = null;
++      return;
++    }
++    const id = Number(eventParam);
++    if (!Number.isFinite(id) || openedEvent.current === id) {
++      return;
++    }
++    const matches = (events.data ?? []).filter((event) => event.id === id);
++    const found =
++      matches.find((event) => event.start_at.slice(0, 10) === date) ??
++      matches[0];
++    if (!found) {
++      return;
++    }
++    openedEvent.current = id;
++    setDialog({
++      mode: 'edit',
++      event: found,
++      start: found.start_at,
++      end: found.end_at ?? '',
++      allDay: found.all_day,
++    });
++    setParams({ view, date }, { replace: true });
++  }, [eventParam, events.data, view, date, setParams]);
++
+   const fcEvents: EventInput[] = visible.map((event) => {
+     const color = event.sphere_id
+       ? (colorOf.get(event.sphere_id) ?? 'var(--accent)')
+diff --git a/web/src/pages/growth/index.ts b/web/src/pages/growth/index.ts
+deleted file mode 100644
+index 4821f1cb..00000000
+--- a/web/src/pages/growth/index.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export { default } from './ui/Growth';
+diff --git a/web/src/pages/growth/ui/Growth.tsx b/web/src/pages/growth/ui/Growth.tsx
+deleted file mode 100644
+index a611da3f..00000000
+--- a/web/src/pages/growth/ui/Growth.tsx
++++ /dev/null
+@@ -1,1322 +0,0 @@
+-/**
+- * «Развитие» (A7, AG12): цели, привычки, метрики с инлайн-SVG графиком,
+- * дневник, лента обзоров и настройки ритма.
+- *
+- * Данные — только через API развития (`/api/goals`, `/api/habits`,
+- * `/api/metrics`, `/api/journal`, `/api/reviews`, `/api/growth/settings`);
+- * график рисуется SVG без новых зависимостей.
+- */
+-import styled from '@emotion/styled';
+-import { useState } from 'react';
+-import type { FormEvent } from 'react';
+-import {
+-  createGoal,
+-  createHabit,
+-  createJournal,
+-  createMetric,
+-  createMetricEntry,
+-  deleteGoal,
+-  deleteHabit,
+-  deleteMetric,
+-  formatDateTime,
+-  generateReview,
+-  getGrowthSettings,
+-  goalHistory,
+-  listGoals,
+-  listHabits,
+-  listJournal,
+-  listJournalTopics,
+-  listMetricEntries,
+-  listMetrics,
+-  listReviews,
+-  logHabit,
+-  putGrowthSettings,
+-  updateGoal,
+-} from '../../../shared/api';
+-import type {
+-  Goal,
+-  GoalHistoryItem,
+-  GrowthSettings,
+-  Habit,
+-  HabitCadence,
+-  Metric,
+-  MetricKind,
+-  MetricSeries,
+-  ReviewKind,
+-} from '../../../shared/api';
+-import {
+-  Badge,
+-  Button,
+-  CheckboxField,
+-  DateField,
+-  Empty,
+-  ErrorNote,
+-  Loading,
+-  Note,
+-  NumberField,
+-  PageFrame,
+-  PageHeader,
+-  Panel,
+-  Progress,
+-  SelectField,
+-  Tabs,
+-  TextAreaField,
+-  TextField,
+-  useAction,
+-  useConfirm,
+-  useResource,
+-} from '../../../shared/ui';
+-
+-const HABIT_CADENCE_LABELS: Record<HabitCadence, string> = {
+-  daily: 'каждый день',
+-  weekly: 'каждую неделю',
+-};
+-
+-const METRIC_KIND_LABELS: Record<MetricKind, string> = {
+-  number: 'число',
+-  scale: 'шкала 1–5',
+-  bool: 'да/нет',
+-};
+-
+-const GOAL_FIELD_LABELS: Record<string, string> = {
+-  title: 'название',
+-  criteria: 'критерий',
+-  target: 'цель',
+-  current: 'текущее значение',
+-  due_at: 'срок',
+-  status: 'статус',
+-  sphere_id: 'сфера',
+-  project_id: 'проект',
+-};
+-
+-const REVIEW_KIND_LABELS: Record<string, string> = {
+-  'review.daily': 'Дневной обзор',
+-  'review.weekly': 'Недельный обзор',
+-};
+-
+-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+-
+-// Акцент в палитре графитовый: для полосы смешиваем его с текстом, чтобы
+-// прогресс читался и в тёмной, и в светлой теме.
+-const PROGRESS_COLOR = 'color-mix(in srgb, var(--accent) 40%, var(--text))';
+-
+-const Stack = styled.div`
+-  display: flex;
+-  flex-direction: column;
+-  gap: 14px;
+-`;
+-
+-const Row = styled.div`
+-  display: flex;
+-  align-items: center;
+-  flex-wrap: wrap;
+-  gap: 10px;
+-`;
+-
+-const Form = styled.form`
+-  display: flex;
+-  flex-wrap: wrap;
+-  align-items: flex-end;
+-  gap: 10px;
+-`;
+-
+-const List = styled.ul`
+-  display: flex;
+-  flex-direction: column;
+-  gap: 10px;
+-  margin: 0;
+-  padding: 0;
+-  list-style: none;
+-`;
+-
+-const Card = styled.li`
+-  display: flex;
+-  flex-direction: column;
+-  gap: 8px;
+-  padding: 12px 14px;
+-  border: 1px solid var(--border);
+-  border-radius: 12px;
+-  background: var(--sunken);
+-`;
+-
+-const Muted = styled.p`
+-  margin: 0;
+-  color: var(--muted);
+-  font-size: 13px;
+-`;
+-
+-const Quote = styled.p`
+-  margin: 0;
+-  padding-left: 12px;
+-  border-left: 2px solid var(--accent);
+-  color: var(--text);
+-  white-space: pre-wrap;
+-`;
+-
+-const Chart = styled.figure`
+-  display: flex;
+-  flex-direction: column;
+-  gap: 8px;
+-  margin: 0;
+-  padding: 12px;
+-  border: 1px solid var(--border);
+-  border-radius: 12px;
+-  background: var(--sunken);
+-
+-  svg {
+-    width: 100%;
+-    height: auto;
+-  }
+-
+-  figcaption {
+-    color: var(--muted);
+-    font-size: 12.5px;
+-  }
+-`;
+-
+-const Fieldset = styled.fieldset`
+-  display: flex;
+-  flex-direction: column;
+-  gap: 10px;
+-  margin: 0;
+-  padding: 12px 14px;
+-  border: 1px solid var(--border);
+-  border-radius: 12px;
+-
+-  legend {
+-    padding: 0 6px;
+-    color: var(--muted);
+-    font-size: 12px;
+-    text-transform: uppercase;
+-    letter-spacing: 0.08em;
+-  }
+-`;
+-
+-const Grid = styled.div`
+-  display: grid;
+-  gap: 10px;
+-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+-`;
+-
+-/** «Настенная» метка времени без зоны — как в API (config.to_wall). */
+-function localStamp(date: Date): string {
+-  const pad = (value: number) => String(value).padStart(2, '0');
+-  return (
+-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+-    `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+-  );
+-}
+-
+-/** Интервал «последние N дней» включительно: from 00:00, to сегодня 23:59. */
+-function periodBounds(days: number): { from: string; to: string } {
+-  const now = new Date();
+-  const from = new Date(
+-    now.getFullYear(),
+-    now.getMonth(),
+-    now.getDate() - (days - 1),
+-  );
+-  const to = new Date(
+-    now.getFullYear(),
+-    now.getMonth(),
+-    now.getDate(),
+-    23,
+-    59,
+-    59,
+-  );
+-  return { from: localStamp(from), to: localStamp(to) };
+-}
+-
+-function historyValue(value: unknown): string {
+-  if (value === null || value === undefined || value === '') {
+-    return '—';
+-  }
+-  return String(value);
+-}
+-
+-/** Инлайн-SVG график метрики: текущий период и (опционально) предыдущий. */
+-function MetricChart({
+-  metric,
+-  series,
+-}: {
+-  metric: Metric;
+-  series: MetricSeries;
+-}) {
+-  const current = series.points;
+-  const previous = series.previous?.points ?? [];
+-  const unit = metric.unit ? ` ${metric.unit}` : '';
+-  if (current.length === 0 && previous.length === 0) {
+-    return <Empty>За выбранный период записей нет — добавьте значение.</Empty>;
+-  }
+-  const width = 640;
+-  const height = 220;
+-  const pad = 24;
+-  const plotWidth = width - pad * 2;
+-  const plotHeight = height - pad * 2;
+-  const values = [...current, ...previous].map((point) => point.value);
+-  const min = Math.min(...values);
+-  const max = Math.max(...values);
+-  // Одна точка и равные значения не должны давать деление на ноль.
+-  const span = max - min || 1;
+-  const x = (index: number, count: number) =>
+-    count <= 1 ? pad + plotWidth / 2 : pad + (index / (count - 1)) * plotWidth;
+-  const y = (value: number) =>
+-    pad + plotHeight - ((value - min) / span) * plotHeight;
+-  const polyline = (points: { ts: string; value: number }[]) =>
+-    points
+-      .map(
+-        (point, index) =>
+-          `${x(index, points.length).toFixed(1)},${y(point.value).toFixed(1)}`,
+-      )
+-      .join(' ');
+-
+-  return (
+-    <Chart>
+-      <svg
+-        viewBox={`0 0 ${width} ${height}`}
+-        role="img"
+-        aria-label={
+-          `График метрики «${metric.name}»: ${current.length} точек, ` +
+-          `среднее ${series.avg === null ? 'нет' : `${series.avg}${metric.unit ? ` ${metric.unit}` : ''}`}` +
+-          (previous.length > 0 ? ', пунктир — предыдущий период' : '')
+-        }
+-      >
+-        <title>Динамика метрики «{metric.name}»</title>
+-        <line
+-          x1={pad}
+-          y1={pad}
+-          x2={pad}
+-          y2={height - pad}
+-          stroke="var(--muted)"
+-          strokeWidth={1}
+-        />
+-        <line
+-          x1={pad}
+-          y1={height - pad}
+-          x2={width - pad}
+-          y2={height - pad}
+-          stroke="var(--muted)"
+-          strokeWidth={1}
+-        />
+-        {previous.length > 0 ? (
+-          <polyline
+-            points={polyline(previous)}
+-            fill="none"
+-            stroke="var(--warn)"
+-            strokeWidth={2}
+-            strokeDasharray="6 4"
+-          />
+-        ) : null}
+-        <polyline
+-          points={polyline(current)}
+-          fill="none"
+-          stroke="var(--accent)"
+-          strokeWidth={2}
+-        />
+-        {current.map((point, index) => (
+-          <circle
+-            key={`${point.ts}-${index}`}
+-            cx={x(index, current.length)}
+-            cy={y(point.value)}
+-            r={3}
+-            fill="var(--accent)"
+-          />
+-        ))}
+-      </svg>
+-      <figcaption>
+-        Среднее: {series.avg === null ? '—' : `${series.avg}${unit}`}
+-        {series.previous !== null
+-          ? ` · предыдущий период: ${
+-              series.previous.avg === null
+-                ? 'нет записей'
+-                : `${series.previous.avg}${unit}`
+-            }`
+-          : ''}
+-        {previous.length > 0 ? ' · пунктир — предыдущий период' : ''}
+-      </figcaption>
+-    </Chart>
+-  );
+-}
+-
+-function GoalHistory({ goalId }: { goalId: number }) {
+-  const history = useResource<GoalHistoryItem[]>(
+-    () => goalHistory(goalId),
+-    [goalId],
+-  );
+-  if (history.loading && history.data === null) {
+-    return <Loading />;
+-  }
+-  return (
+-    <Stack>
+-      <ErrorNote error={history.error} />
+-      {history.data !== null && history.data.length === 0 ? (
+-        <Empty>Изменений пока нет.</Empty>
+-      ) : null}
+-      <List>
+-        {(history.data ?? []).map((item) => (
+-          <Card key={item.id}>
+-            {GOAL_FIELD_LABELS[item.field ?? ''] ?? item.field ?? 'изменение'}:{' '}
+-            {historyValue(item.from)} → {historyValue(item.to)}
+-            <Muted>{formatDateTime(item.created_at)}</Muted>
+-          </Card>
+-        ))}
+-      </List>
+-    </Stack>
+-  );
+-}
+-
+-export default function Growth() {
+-  // ---------- цели ----------
+-  const goals = useResource<Goal[]>(listGoals, []);
+-  const goalActions = useAction(goals.reload);
+-  const [goalTitle, setGoalTitle] = useState('');
+-  const [goalTarget, setGoalTarget] = useState<number | null>(1);
+-  const [goalDue, setGoalDue] = useState<string | null>(null);
+-  const [goalDrafts, setGoalDrafts] = useState<
+-    Record<number, number | null | undefined>
+-  >({});
+-  const [historyFor, setHistoryFor] = useState<number | null>(null);
+-
+-  async function addGoal(event: FormEvent<HTMLFormElement>): Promise<void> {
+-    event.preventDefault();
+-    const title = goalTitle.trim();
+-    if (
+-      title === '' ||
+-      goalTarget === null ||
+-      !Number.isFinite(goalTarget) ||
+-      goalTarget <= 0
+-    ) {
+-      return;
+-    }
+-    await goalActions.run(async () => {
+-      await createGoal({
+-        title,
+-        target: goalTarget,
+-        due_at: goalDue === null ? null : `${goalDue}T00:00:00`,
+-      });
+-      setGoalTitle('');
+-      setGoalTarget(1);
+-      setGoalDue(null);
+-    }, 'Цель создана.');
+-  }
+-
+-  async function saveGoalProgress(goal: Goal): Promise<void> {
+-    const raw = goalDrafts[goal.id] ?? goal.current;
+-    if (raw === null || raw === undefined || !Number.isFinite(raw) || raw < 0) {
+-      goalActions.setError('Текущее значение — неотрицательное число.');
+-      return;
+-    }
+-    await goalActions.run(async () => {
+-      await updateGoal(goal.id, { current: raw });
+-      setGoalDrafts((current) => {
+-        const next = { ...current };
+-        delete next[goal.id];
+-        return next;
+-      });
+-    }, 'Прогресс обновлён.');
+-  }
+-
+-  async function completeGoal(goal: Goal): Promise<void> {
+-    await goalActions.run(async () => {
+-      await updateGoal(goal.id, { status: 'done' });
+-    }, 'Цель закрыта.');
+-  }
+-
+-  const confirm = useConfirm();
+-
+-  function removeGoal(goal: Goal): void {
+-    confirm({
+-      title: `Удалить цель «${goal.title}»?`,
+-      danger: true,
+-      okText: 'Удалить',
+-      onOk: () =>
+-        goalActions.run(async () => {
+-          await deleteGoal(goal.id);
+-          setHistoryFor((value) => (value === goal.id ? null : value));
+-        }, 'Цель удалена.'),
+-    });
+-  }
+-
+-  // ---------- привычки ----------
+-  const habits = useResource<Habit[]>(listHabits, []);
+-  const habitActions = useAction(habits.reload);
+-  const [habitTitle, setHabitTitle] = useState('');
+-  const [habitCadence, setHabitCadence] = useState<HabitCadence>('daily');
+-  const [habitTarget, setHabitTarget] = useState<number | null>(1);
+-
+-  async function addHabit(event: FormEvent<HTMLFormElement>): Promise<void> {
+-    event.preventDefault();
+-    const title = habitTitle.trim();
+-    const target = habitCadence === 'daily' ? 1 : (habitTarget ?? Number.NaN);
+-    if (title === '' || !Number.isFinite(target) || target < 1 || target > 7) {
+-      return;
+-    }
+-    await habitActions.run(async () => {
+-      await createHabit({
+-        title,
+-        cadence: habitCadence,
+-        target_per_period: target,
+-      });
+-      setHabitTitle('');
+-      setHabitTarget(1);
+-    }, 'Привычка создана.');
+-  }
+-
+-  async function markHabit(habit: Habit): Promise<void> {
+-    await habitActions.run(async () => {
+-      await logHabit(habit.id, true);
+-    }, 'Отметка сохранена.');
+-  }
+-
+-  function removeHabit(habit: Habit): void {
+-    confirm({
+-      title: `Удалить привычку «${habit.title}»?`,
+-      danger: true,
+-      okText: 'Удалить',
+-      onOk: () =>
+-        habitActions.run(async () => {
+-          await deleteHabit(habit.id);
+-        }, 'Привычка удалена.'),
+-    });
+-  }
+-
+-  // ---------- метрики ----------
+-  const metrics = useResource<Metric[]>(listMetrics, []);
+-  const metricActions = useAction(metrics.reload);
+-  const [metricName, setMetricName] = useState('');
+-  const [metricKind, setMetricKind] = useState<MetricKind>('number');
+-  const [metricUnit, setMetricUnit] = useState('');
+-  const [metricCadence, setMetricCadence] = useState('');
+-  const [metricId, setMetricId] = useState<number | null>(null);
+-  const [periodDays, setPeriodDays] = useState(30);
+-  const [compare, setCompare] = useState(false);
+-  const [entryValue, setEntryValue] = useState<number | null>(null);
+-
+-  // Выбранная метрика удалена (или ещё не выбрана) — берём первую из списка.
+-  if (metrics.data !== null) {
+-    const present =
+-      metricId !== null && metrics.data.some((item) => item.id === metricId);
+-    if (!present) {
+-      const first = metrics.data[0];
+-      const fallback = first === undefined ? null : first.id;
+-      if (metricId !== fallback) {
+-        setMetricId(fallback);
+-      }
+-    }
+-  }
+-
+-  const bounds = periodBounds(periodDays);
+-  const series = useResource<MetricSeries | null>(
+-    () =>
+-      metricId === null
+-        ? Promise.resolve(null)
+-        : listMetricEntries(metricId, {
+-            from: bounds.from,
+-            to: bounds.to,
+-            ...(compare ? { compare: 'previous' as const } : {}),
+-          }),
+-    [metricId, periodDays, compare],
+-  );
+-  const entryActions = useAction(series.reload);
+-  const selectedMetric =
+-    metrics.data?.find((item) => item.id === metricId) ?? null;
+-
+-  async function addMetric(event: FormEvent<HTMLFormElement>): Promise<void> {
+-    event.preventDefault();
+-    const name = metricName.trim();
+-    if (name === '') {
+-      return;
+-    }
+-    await metricActions.run(async () => {
+-      const created = await createMetric({
+-        name,
+-        kind: metricKind,
+-        unit: metricUnit.trim() || null,
+-        cadence: metricCadence.trim() || null,
+-      });
+-      setMetricName('');
+-      setMetricUnit('');
+-      setMetricCadence('');
+-      setMetricId(created.id);
+-    }, 'Метрика создана.');
+-  }
+-
+-  async function addMetricEntry(
+-    event: FormEvent<HTMLFormElement>,
+-  ): Promise<void> {
+-    event.preventDefault();
+-    if (metricId === null) {
+-      return;
+-    }
+-    if (entryValue === null || !Number.isFinite(entryValue)) {
+-      entryActions.setError('Значение — число.');
+-      return;
+-    }
+-    await entryActions.run(async () => {
+-      await createMetricEntry(metricId, { value: entryValue });
+-      setEntryValue(null);
+-    }, 'Значение добавлено.');
+-  }
+-
+-  function removeMetric(metric: Metric): void {
+-    confirm({
+-      title: `Удалить метрику «${metric.name}»?`,
+-      content: 'Все записи этой метрики тоже удалятся.',
+-      danger: true,
+-      okText: 'Удалить',
+-      onOk: () =>
+-        metricActions.run(async () => {
+-          await deleteMetric(metric.id);
+-          setMetricId((value) => (value === metric.id ? null : value));
+-        }, 'Метрика удалена.'),
+-    });
+-  }
+-
+-  // ---------- дневник ----------
+-  const journal = useResource(listJournal, []);
+-  const topics = useResource(listJournalTopics, []);
+-  const journalActions = useAction(() => {
+-    journal.reload();
+-    topics.reload();
+-  });
+-  const [journalTopic, setJournalTopic] = useState('');
+-  const [journalContent, setJournalContent] = useState('');
+-
+-  async function addJournalEntry(
+-    event: FormEvent<HTMLFormElement>,
+-  ): Promise<void> {
+-    event.preventDefault();
+-    const content = journalContent.trim();
+-    if (content === '') {
+-      return;
+-    }
+-    await journalActions.run(async () => {
+-      await createJournal({
+-        topic: journalTopic.trim() || null,
+-        content,
+-      });
+-      setJournalContent('');
+-    }, 'Запись добавлена.');
+-  }
+-
+-  // ---------- обзоры ----------
+-  const reviews = useResource(() => listReviews(undefined, 20), []);
+-  const reviewActions = useAction(reviews.reload);
+-
+-  async function makeReview(kind: ReviewKind): Promise<void> {
+-    await reviewActions.run(async () => {
+-      await generateReview(kind);
+-    }, 'Обзор готов.');
+-  }
+-
+-  // ---------- ритм ----------
+-  const settings = useResource<GrowthSettings>(getGrowthSettings, []);
+-  const settingsActions = useAction(settings.reload);
+-  const [rhythm, setRhythm] = useState<GrowthSettings | null>(null);
+-  const [serverRhythm, setServerRhythm] = useState<GrowthSettings | null>(null);
+-  if (settings.data !== null && settings.data !== serverRhythm) {
+-    setServerRhythm(settings.data);
+-    setRhythm(settings.data);
+-  }
+-
+-  async function saveRhythm(event: FormEvent<HTMLFormElement>): Promise<void> {
+-    event.preventDefault();
+-    if (rhythm === null) {
+-      return;
+-    }
+-    await settingsActions.run(async () => {
+-      await putGrowthSettings(rhythm);
+-    }, 'Настройки ритма сохранены.');
+-  }
+-
+-  const boolBounds = selectedMetric?.kind === 'bool';
+-  const scaleBounds = selectedMetric?.kind === 'scale';
+-  const entryStep = boolBounds || scaleBounds ? 1 : 0.01;
+-
+-  return (
+-    <PageFrame>
+-      <PageHeader
+-        title="Развитие"
+-        description="Цели, привычки, метрики, дневник и обзоры."
+-      />
+-      <Tabs
+-        items={[
+-          {
+-            key: 'goals',
+-            label: 'Цели',
+-            children: (
+-              <Panel>
+-                <Stack>
+-                  <ErrorNote error={goalActions.error} form />
+-                  <Note note={goalActions.note} />
+-                  {goals.loading && goals.data === null ? <Loading /> : null}
+-                  {goals.data !== null && goals.data.length === 0 ? (
+-                    <Empty>Целей пока нет — добавьте первую.</Empty>
+-                  ) : null}
+-                  <List>
+-                    {(goals.data ?? []).map((goal) => (
+-                      <Card key={goal.id}>
+-                        <Row>
+-                          <strong>{goal.title}</strong>
+-                          <Badge
+-                            label={
+-                              goal.status === 'active'
+-                                ? 'в работе'
+-                                : goal.status === 'done'
+-                                  ? 'выполнена'
+-                                  : 'отменена'
+-                            }
+-                            tone={
+-                              goal.status === 'active'
+-                                ? 'info'
+-                                : goal.status === 'done'
+-                                  ? 'ok'
+-                                  : 'neutral'
+-                            }
+-                          />
+-                        </Row>
+-                        {goal.criteria ? <Muted>{goal.criteria}</Muted> : null}
+-                        <Progress
+-                          percent={Math.round(goal.progress * 100)}
+-                          size="small"
+-                          showInfo={false}
+-                          strokeColor={PROGRESS_COLOR}
+-                        />
+-                        <Muted>
+-                          {goal.current} из {goal.target} (
+-                          {Math.round(goal.progress * 100)}%)
+-                          {goal.due_at
+-                            ? ` · срок ${formatDateTime(goal.due_at)}`
+-                            : ''}
+-                        </Muted>
+-                        <Row>
+-                          <NumberField
+-                            label="Текущее значение"
+-                            id={`goal-current-${goal.id}`}
+-                            min={0}
+-                            step={1}
+-                            value={
+-                              goalDrafts[goal.id] !== undefined
+-                                ? (goalDrafts[goal.id] ?? null)
+-                                : goal.current
+-                            }
+-                            onChange={(value) =>
+-                              setGoalDrafts((current) => ({
+-                                ...current,
+-                                [goal.id]: value,
+-                              }))
+-                            }
+-                          />
+-                          <Button
+-                            variant="secondary"
+-                            disabled={goalActions.busy}
+-                            onClick={() => void saveGoalProgress(goal)}
+-                          >
+-                            Сохранить прогресс
+-                          </Button>
+-                          {goal.status === 'active' ? (
+-                            <Button
+-                              variant="secondary"
+-                              disabled={goalActions.busy}
+-                              onClick={() => void completeGoal(goal)}
+-                            >
+-                              Выполнено
+-                            </Button>
+-                          ) : null}
+-                          <Button
+-                            variant="ghost"
+-                            disabled={goalActions.busy}
+-                            aria-expanded={historyFor === goal.id}
+-                            onClick={() =>
+-                              setHistoryFor((value) =>
+-                                value === goal.id ? null : goal.id,
+-                              )
+-                            }
+-                          >
+-                            История
+-                          </Button>
+-                          <Button
+-                            variant="ghost"
+-                            disabled={goalActions.busy}
+-                            onClick={() => removeGoal(goal)}
+-                          >
+-                            Удалить
+-                          </Button>
+-                        </Row>
+-                        {historyFor === goal.id ? (
+-                          <GoalHistory goalId={goal.id} />
+-                        ) : null}
+-                      </Card>
+-                    ))}
+-                  </List>
+-                  <Form
+-                    onSubmit={(event) => {
+-                      void addGoal(event);
+-                    }}
+-                  >
+-                    <TextField
+-                      label="Новая цель"
+-                      id="goal-title"
+-                      value={goalTitle}
+-                      onChange={(event) => setGoalTitle(event.target.value)}
+-                      maxLength={300}
+-                    />
+-                    <NumberField
+-                      label="Сколько нужно (target)"
+-                      id="goal-target"
+-                      min={1}
+-                      step={1}
+-                      value={goalTarget}
+-                      onChange={setGoalTarget}
+-                    />
+-                    <DateField
+-                      label="Срок (необязательно)"
+-                      id="goal-due"
+-                      value={goalDue}
+-                      onChange={setGoalDue}
+-                    />
+-                    <Button
+-                      variant="primary"
+-                      htmlType="submit"
+-                      disabled={goalActions.busy || goalTitle.trim() === ''}
+-                    >
+-                      Добавить цель
+-                    </Button>
+-                  </Form>
+-                </Stack>
+-              </Panel>
+-            ),
+-          },
+-          {
+-            key: 'habits',
+-            label: 'Привычки',
+-            children: (
+-              <Panel>
+-                <Stack>
+-                  <ErrorNote error={habitActions.error} form />
+-                  <Note note={habitActions.note} />
+-                  {habits.loading && habits.data === null ? <Loading /> : null}
+-                  {habits.data !== null && habits.data.length === 0 ? (
+-                    <Empty>Привычек пока нет — добавьте первую.</Empty>
+-                  ) : null}
+-                  <List>
+-                    {(habits.data ?? []).map((habit) => (
+-                      <Card key={habit.id}>
+-                        <Row>
+-                          <strong>{habit.title}</strong>
+-                          <Badge
+-                            label={`Серия: ${habit.streak}`}
+-                            tone={habit.streak > 0 ? 'ok' : 'neutral'}
+-                          />
+-                        </Row>
+-                        <Muted>
+-                          {HABIT_CADENCE_LABELS[habit.cadence]}
+-                          {habit.cadence === 'weekly'
+-                            ? ` · цель ${habit.target_per_period} из 7 дней`
+-                            : ''}
+-                        </Muted>
+-                        {habit.cadence === 'weekly' &&
+-                        habit.target_per_period > 0 ? (
+-                          <Progress
+-                            percent={Math.round(
+-                              (habit.streak / habit.target_per_period) * 100,
+-                            )}
+-                            size="small"
+-                            showInfo={false}
+-                            strokeColor={PROGRESS_COLOR}
+-                          />
+-                        ) : null}
+-                        <Row>
+-                          {habit.today ? (
+-                            <Badge label="Сегодня отмечено" tone="ok" />
+-                          ) : (
+-                            <Button
+-                              variant="secondary"
+-                              disabled={habitActions.busy}
+-                              onClick={() => void markHabit(habit)}
+-                            >
+-                              Отметить сегодня
+-                            </Button>
+-                          )}
+-                          <Button
+-                            variant="ghost"
+-                            disabled={habitActions.busy}
+-                            onClick={() => removeHabit(habit)}
+-                          >
+-                            Удалить
+-                          </Button>
+-                        </Row>
+-                      </Card>
+-                    ))}
+-                  </List>
+-                  <Form
+-                    onSubmit={(event) => {
+-                      void addHabit(event);
+-                    }}
+-                  >
+-                    <TextField
+-                      label="Новая привычка"
+-                      id="habit-title"
+-                      value={habitTitle}
+-                      onChange={(event) => setHabitTitle(event.target.value)}
+-                      maxLength={300}
+-                    />
+-                    <SelectField
+-                      label="Ритм"
+-                      id="habit-cadence"
+-                      value={habitCadence}
+-                      options={[
+-                        { value: 'daily', label: 'каждый день' },
+-                        { value: 'weekly', label: 'каждую неделю' },
+-                      ]}
+-                      onChange={(value) =>
+-                        setHabitCadence(String(value) as HabitCadence)
+-                      }
+-                    />
+-                    {habitCadence === 'weekly' ? (
+-                      <NumberField
+-                        label="Дней в неделю (1–7)"
+-                        id="habit-target"
+-                        min={1}
+-                        max={7}
+-                        step={1}
+-                        value={habitTarget}
+-                        onChange={setHabitTarget}
+-                      />
+-                    ) : null}
+-                    <Button
+-                      variant="primary"
+-                      htmlType="submit"
+-                      disabled={habitActions.busy || habitTitle.trim() === ''}
+-                    >
+-                      Добавить привычку
+-                    </Button>
+-                  </Form>
+-                </Stack>
+-              </Panel>
+-            ),
+-          },
+-          {
+-            key: 'metrics',
+-            label: 'Метрики',
+-            children: (
+-              <Panel>
+-                <Stack>
+-                  <ErrorNote
+-                    error={metricActions.error ?? entryActions.error}
+-                    form
+-                  />
+-                  <Note note={metricActions.note ?? entryActions.note} />
+-                  {metrics.loading && metrics.data === null ? (
+-                    <Loading />
+-                  ) : null}
+-                  {metrics.data !== null && metrics.data.length === 0 ? (
+-                    <Empty>Метрик пока нет — создайте первую.</Empty>
+-                  ) : null}
+-                  {metrics.data !== null && metrics.data.length > 0 ? (
+-                    <Stack>
+-                      <Form>
+-                        <SelectField
+-                          label="Метрика для графика"
+-                          id="metric-select"
+-                          value={metricId ?? ''}
+-                          options={(metrics.data ?? []).map((metric) => ({
+-                            value: metric.id,
+-                            label: metric.name,
+-                          }))}
+-                          onChange={(value) => setMetricId(Number(value))}
+-                        />
+-                        <SelectField
+-                          label="Период"
+-                          id="metric-period"
+-                          value={periodDays}
+-                          options={[
+-                            { value: 7, label: '7 дней' },
+-                            { value: 30, label: '30 дней' },
+-                            { value: 90, label: '90 дней' },
+-                          ]}
+-                          onChange={(value) => setPeriodDays(Number(value))}
+-                        />
+-                        <CheckboxField
+-                          label="Сравнить с прошлым периодом"
+-                          id="metric-compare"
+-                          checked={compare}
+-                          onChange={setCompare}
+-                        />
+-                      </Form>
+-                      {series.loading && series.data === null ? (
+-                        <Loading />
+-                      ) : null}
+-                      {selectedMetric !== null && series.data !== null ? (
+-                        <MetricChart
+-                          metric={selectedMetric}
+-                          series={series.data}
+-                        />
+-                      ) : null}
+-                      <Form
+-                        onSubmit={(event) => {
+-                          void addMetricEntry(event);
+-                        }}
+-                      >
+-                        <NumberField
+-                          label={
+-                            selectedMetric
+-                              ? `Новое значение (${METRIC_KIND_LABELS[selectedMetric.kind]})`
+-                              : 'Новое значение'
+-                          }
+-                          id="metric-entry"
+-                          {...(boolBounds
+-                            ? { min: 0, max: 1 }
+-                            : scaleBounds
+-                              ? { min: 1, max: 5 }
+-                              : {})}
+-                          step={entryStep}
+-                          value={entryValue}
+-                          onChange={setEntryValue}
+-                        />
+-                        <Button
+-                          variant="primary"
+-                          htmlType="submit"
+-                          disabled={entryActions.busy || metricId === null}
+-                        >
+-                          Добавить значение
+-                        </Button>
+-                      </Form>
+-                    </Stack>
+-                  ) : null}
+-                  <List>
+-                    {(metrics.data ?? []).map((metric) => (
+-                      <Card key={metric.id}>
+-                        <Row>
+-                          <strong>{metric.name}</strong>
+-                          <Muted>
+-                            {METRIC_KIND_LABELS[metric.kind]}
+-                            {metric.unit ? `, ${metric.unit}` : ''}
+-                            {metric.cadence ? ` · ${metric.cadence}` : ''}
+-                          </Muted>
+-                          <Button
+-                            variant="ghost"
+-                            disabled={metricActions.busy}
+-                            onClick={() => removeMetric(metric)}
+-                          >
+-                            Удалить
+-                          </Button>
+-                        </Row>
+-                      </Card>
+-                    ))}
+-                  </List>
+-                  <Form
+-                    onSubmit={(event) => {
+-                      void addMetric(event);
+-                    }}
+-                  >
+-                    <TextField
+-                      label="Новая метрика"
+-                      id="metric-name"
+-                      value={metricName}
+-                      onChange={(event) => setMetricName(event.target.value)}
+-                      maxLength={200}
+-                    />
+-                    <SelectField
+-                      label="Тип значения"
+-                      id="metric-kind"
+-                      value={metricKind}
+-                      options={[
+-                        { value: 'number', label: 'число' },
+-                        { value: 'scale', label: 'шкала 1–5' },
+-                        { value: 'bool', label: 'да/нет (0 или 1)' },
+-                      ]}
+-                      onChange={(value) =>
+-                        setMetricKind(String(value) as MetricKind)
+-                      }
+-                    />
+-                    <TextField
+-                      label="Единица (необязательно)"
+-                      id="metric-unit"
+-                      value={metricUnit}
+-                      onChange={(event) => setMetricUnit(event.target.value)}
+-                      maxLength={16}
+-                    />
+-                    <TextField
+-                      label="Ритм (необязательно)"
+-                      id="metric-cadence"
+-                      value={metricCadence}
+-                      onChange={(event) => setMetricCadence(event.target.value)}
+-                      maxLength={16}
+-                      placeholder="daily / weekly"
+-                    />
+-                    <Button
+-                      variant="primary"
+-                      htmlType="submit"
+-                      disabled={metricActions.busy || metricName.trim() === ''}
+-                    >
+-                      Создать метрику
+-                    </Button>
+-                  </Form>
+-                </Stack>
+-              </Panel>
+-            ),
+-          },
+-          {
+-            key: 'journal',
+-            label: 'Дневник',
+-            children: (
+-              <Panel>
+-                <Stack>
+-                  <ErrorNote error={journalActions.error} form />
+-                  <Note note={journalActions.note} />
+-                  <Muted>
+-                    Записи дневника видит только основной агент; другие — темы и
+-                    по разрешению.
+-                  </Muted>
+-                  <Form
+-                    onSubmit={(event) => {
+-                      void addJournalEntry(event);
+-                    }}
+-                  >
+-                    <Stack>
+-                      <TextField
+-                        label="Тема (необязательно)"
+-                        id="journal-topic"
+-                        value={journalTopic}
+-                        onChange={(event) =>
+-                          setJournalTopic(event.target.value)
+-                        }
+-                        maxLength={64}
+-                      />
+-                      <TextAreaField
+-                        label="Запись"
+-                        id="journal-content"
+-                        value={journalContent}
+-                        onChange={(event) =>
+-                          setJournalContent(event.target.value)
+-                        }
+-                        rows={4}
+-                        maxLength={20000}
+-                      />
+-                      <Button
+-                        variant="primary"
+-                        htmlType="submit"
+-                        disabled={
+-                          journalActions.busy || journalContent.trim() === ''
+-                        }
+-                      >
+-                        Записать
+-                      </Button>
+-                    </Stack>
+-                  </Form>
+-                  {journal.loading && journal.data === null ? (
+-                    <Loading />
+-                  ) : null}
+-                  {journal.data !== null && journal.data.length === 0 ? (
+-                    <Empty>Записей пока нет.</Empty>
+-                  ) : null}
+-                  <List>
+-                    {(journal.data ?? []).map((entry) => (
+-                      <Card key={entry.id}>
+-                        <Row>
+-                          <strong>{formatDateTime(entry.date)}</strong>
+-                          {entry.topic ? (
+-                            <Badge label={entry.topic} tone="info" />
+-                          ) : null}
+-                        </Row>
+-                        <Quote>{entry.content}</Quote>
+-                      </Card>
+-                    ))}
+-                  </List>
+-                  {topics.data !== null && topics.data.length > 0 ? (
+-                    <Muted>
+-                      Темы:{' '}
+-                      {topics.data
+-                        .map((topic) => `${topic.topic} (${topic.count})`)
+-                        .join(', ')}
+-                    </Muted>
+-                  ) : null}
+-                  <ErrorNote error={topics.error} />
+-                </Stack>
+-              </Panel>
+-            ),
+-          },
+-          {
+-            key: 'reviews',
+-            label: 'Обзоры',
+-            children: (
+-              <Panel>
+-                <Stack>
+-                  <ErrorNote error={reviewActions.error} form />
+-                  <Note note={reviewActions.note} />
+-                  <Row>
+-                    <Button
+-                      variant="secondary"
+-                      disabled={reviewActions.busy}
+-                      onClick={() => void makeReview('review.daily')}
+-                    >
+-                      Дневной обзор
+-                    </Button>
+-                    <Button
+-                      variant="secondary"
+-                      disabled={reviewActions.busy}
+-                      onClick={() => void makeReview('review.weekly')}
+-                    >
+-                      Недельный обзор
+-                    </Button>
+-                  </Row>
+-                  {reviews.loading && reviews.data === null ? (
+-                    <Loading />
+-                  ) : null}
+-                  {reviews.data !== null && reviews.data.length === 0 ? (
+-                    <Empty>Обзоров пока нет — сформируйте первый.</Empty>
+-                  ) : null}
+-                  <List>
+-                    {(reviews.data ?? []).map((review) => (
+-                      <Card key={review.id}>
+-                        <Row>
+-                          <Badge
+-                            label={
+-                              REVIEW_KIND_LABELS[review.kind] ?? review.kind
+-                            }
+-                            tone="info"
+-                          />
+-                          <Muted>
+-                            {formatDateTime(review.period_start)} —{' '}
+-                            {formatDateTime(review.period_end)}
+-                          </Muted>
+-                        </Row>
+-                        <p>{review.summary}</p>
+-                        {review.recommendations.length > 0 ? (
+-                          <List>
+-                            {review.recommendations.map((item, index) => (
+-                              <li key={index}>
+-                                <Muted>{String(item)}</Muted>
+-                              </li>
+-                            ))}
+-                          </List>
+-                        ) : null}
+-                      </Card>
+-                    ))}
+-                  </List>
+-                </Stack>
+-              </Panel>
+-            ),
+-          },
+-          {
+-            key: 'rhythm',
+-            label: 'Ритм',
+-            children: (
+-              <Panel>
+-                <Stack>
+-                  <ErrorNote error={settingsActions.error} form />
+-                  <Note note={settingsActions.note} />
+-                  {settings.loading && rhythm === null ? <Loading /> : null}
+-                  {rhythm !== null ? (
+-                    <form
+-                      onSubmit={(event) => {
+-                        void saveRhythm(event);
+-                      }}
+-                    >
+-                      <Stack>
+-                        <Fieldset>
+-                          <legend>Обзоры</legend>
+-                          <CheckboxField
+-                            label="Дневной обзор"
+-                            id="rhythm-daily"
+-                            checked={rhythm.daily_enabled}
+-                            onChange={(checked) =>
+-                              setRhythm({ ...rhythm, daily_enabled: checked })
+-                            }
+-                          />
+-                          <TextField
+-                            label="Время дневного обзора"
+-                            id="rhythm-daily-at"
+-                            type="time"
+-                            value={rhythm.daily_at}
+-                            onChange={(event) =>
+-                              setRhythm({
+-                                ...rhythm,
+-                                daily_at: event.target.value,
+-                              })
+-                            }
+-                          />
+-                          <CheckboxField
+-                            label="Недельный обзор"
+-                            id="rhythm-weekly"
+-                            checked={rhythm.weekly_enabled}
+-                            onChange={(checked) =>
+-                              setRhythm({ ...rhythm, weekly_enabled: checked })
+-                            }
+-                          />
+-                          <Grid>
+-                            <SelectField
+-                              label="День недели"
+-                              id="rhythm-weekly-day"
+-                              value={rhythm.weekly_day}
+-                              options={WEEKDAYS.map((label, index) => ({
+-                                value: index,
+-                                label,
+-                              }))}
+-                              onChange={(value) =>
+-                                setRhythm({
+-                                  ...rhythm,
+-                                  weekly_day: Number(value),
+-                                })
+-                              }
+-                            />
+-                            <TextField
+-                              label="Время недельного обзора"
+-                              id="rhythm-weekly-at"
+-                              type="time"
+-                              value={rhythm.weekly_at}
+-                              onChange={(event) =>
+-                                setRhythm({
+-                                  ...rhythm,
+-                                  weekly_at: event.target.value,
+-                                })
+-                              }
+-                            />
+-                          </Grid>
+-                        </Fieldset>
+-                        <Fieldset>
+-                          <legend>Проактивные карточки</legend>
+-                          <CheckboxField
+-                            label="Документы, которым нужна проверка"
+-                            id="rhythm-triage"
+-                            checked={rhythm.triage_enabled}
+-                            onChange={(checked) =>
+-                              setRhythm({ ...rhythm, triage_enabled: checked })
+-                            }
+-                          />
+-                          <CheckboxField
+-                            label="Дубли и структура документов"
+-                            id="rhythm-audit"
+-                            checked={rhythm.audit_enabled}
+-                            onChange={(checked) =>
+-                              setRhythm({ ...rhythm, audit_enabled: checked })
+-                            }
+-                          />
+-                          <CheckboxField
+-                            label="Задачи без движения"
+-                            id="rhythm-nudge"
+-                            checked={rhythm.nudge_enabled}
+-                            onChange={(checked) =>
+-                              setRhythm({ ...rhythm, nudge_enabled: checked })
+-                            }
+-                          />
+-                        </Fieldset>
+-                        <Button
+-                          variant="primary"
+-                          htmlType="submit"
+-                          disabled={settingsActions.busy}
+-                        >
+-                          Сохранить ритм
+-                        </Button>
+-                      </Stack>
+-                    </form>
+-                  ) : null}
+-                </Stack>
+-              </Panel>
+-            ),
+-          },
+-        ]}
+-      />
+-    </PageFrame>
+-  );
+-}
+diff --git a/web/src/pages/home/ui/Home.tsx b/web/src/pages/home/ui/Home.tsx
+index 5dad4ed4..4375c1c3 100644
+--- a/web/src/pages/home/ui/Home.tsx
++++ b/web/src/pages/home/ui/Home.tsx
+@@ -4,18 +4,17 @@ import { useState } from 'react';
+ import { Link, useNavigate } from 'react-router';
+ import {
+   api,
+-  formatDateTime,
+   formatTime,
++  listGoals,
+   listHabits,
++  listMetrics,
+ } from '../../../shared/api';
+ import type {
+-  DocumentItem,
+   Event,
++  Goal,
+   Habit,
+-  Notification,
+-  NotificationsResponse,
++  Metric,
+   Profile,
+-  Proposal,
+   Sphere,
+   Task,
+   User,
+@@ -24,7 +23,6 @@ import {
+   Badge,
+   Button,
+   CheckboxField,
+-  DocBadge,
+   Empty,
+   EmptyState,
+   ErrorNote,
+@@ -34,15 +32,17 @@ import {
+   PageFrame,
+   PageHeader,
+   Panel,
+-  Progress,
+   Skeleton,
+   TaskCreateModal,
+   useAction,
+   useResource,
+ } from '../../../shared/ui';
++import { GoalsWidget, HabitsWidget, MetricsWidget } from './GrowthWidgets';
+ 
+ const DAY_MS = 86_400_000;
+-const DOCS_LIMIT = 200;
++const RING_RADIUS = 20;
++const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
++const WEEKDAY_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+ 
+ function todayLabel(): string {
+   return new Date().toLocaleDateString('ru-RU', {
+@@ -80,17 +80,32 @@ function daysAhead(count: number): Date[] {
+   );
+ }
+ 
+-/** Последние `count` дней, включая сегодняшний (последний элемент — сегодня). */
+-function daysBack(count: number): Date[] {
+-  const start = startOfToday().getTime();
+-  return Array.from(
+-    { length: count },
+-    (_, index) => new Date(start - (count - 1 - index) * DAY_MS),
+-  );
++function dayKey(date: Date): string {
++  const month = String(date.getMonth() + 1).padStart(2, '0');
++  const day = String(date.getDate()).padStart(2, '0');
++  return `${date.getFullYear()}-${month}-${day}`;
+ }
+ 
+-function dayKey(date: Date): string {
+-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
++function shortWhen(value: string): string {
++  const date = new Date(value);
++  const day = date.toLocaleDateString('ru-RU', {
++    day: 'numeric',
++    month: 'short',
++  });
++  return `${day}, ${formatTime(value)}`;
++}
++
++function longDay(value: string): string {
++  const [year = 1970, month = 1, day = 1] = value.split('-').map(Number);
++  return new Date(year, month - 1, day).toLocaleDateString('ru-RU', {
++    day: 'numeric',
++    month: 'long',
++  });
++}
++
++function calendarEventUrl(event: Event): string {
++  const date = event.start_at.slice(0, 10);
++  return `/calendar?view=timeGridWeek&date=${date}&event=${event.id}`;
+ }
+ 
+ function keyOf(value: string | null | undefined): string | null {
+@@ -101,24 +116,6 @@ function keyOf(value: string | null | undefined): string | null {
+   return Number.isNaN(date.getTime()) ? null : dayKey(date);
+ }
+ 
+-/** Ряд значений по дням: сколько элементов приходится на каждый день окна. */
+-function seriesBy<T>(
+-  items: readonly T[],
+-  days: readonly Date[],
+-  getDate: (item: T) => string | null | undefined,
+-): number[] {
+-  const keys = days.map((day) => dayKey(day));
+-  return keys.map((key) => {
+-    let count = 0;
+-    for (const item of items) {
+-      if (keyOf(getDate(item)) === key) {
+-        count += 1;
+-      }
+-    }
+-    return count;
+-  });
+-}
+-
+ function inWindow(
+   value: string | null | undefined,
+   days: readonly Date[],
+@@ -160,30 +157,28 @@ function profileName(profile: Profile | null, me: User | null): string {
+   return me?.username ?? '';
+ }
+ 
+-const Stagger = styled(m.div)`
++const Board = styled.div`
+   display: grid;
++  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+   gap: 14px;
+-`;
+-
+-const Kpis = styled(Stagger)`
+-  grid-template-columns: repeat(4, minmax(0, 1fr));
+-
+-  @media (max-width: 1100px) {
+-    grid-template-columns: repeat(2, minmax(0, 1fr));
+-  }
++  align-items: start;
+ 
+-  @media (max-width: 640px) {
++  @media (max-width: 1000px) {
+     grid-template-columns: minmax(0, 1fr);
+   }
+ `;
+ 
+-const Board = styled.div`
++const GrowthRow = styled.div`
+   display: grid;
+-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
++  grid-template-columns: repeat(3, minmax(0, 1fr));
+   gap: 14px;
+   align-items: start;
+ 
+-  @media (max-width: 1000px) {
++  @media (max-width: 1180px) {
++    grid-template-columns: repeat(2, minmax(0, 1fr));
++  }
++
++  @media (max-width: 760px) {
+     grid-template-columns: minmax(0, 1fr);
+   }
+ `;
+@@ -205,6 +200,7 @@ const Head = styled.div`
+   display: flex;
+   align-items: center;
+   gap: 10px;
++  flex-wrap: wrap;
+   padding: 12px 16px;
+   border-bottom: 1px solid var(--border);
+ `;
+@@ -214,6 +210,8 @@ const Title = styled.h2`
+   font-size: 15px;
+   font-weight: 500;
+   color: var(--text);
++  white-space: nowrap;
++  scroll-margin-top: 84px;
+ `;
+ 
+ const HeadLink = styled(Link)`
+@@ -221,6 +219,7 @@ const HeadLink = styled(Link)`
+   font-size: 12px;
+   color: var(--muted);
+   text-decoration: none;
++  white-space: nowrap;
+ 
+   &:hover {
+     color: var(--text);
+@@ -241,54 +240,6 @@ const Body = styled.div`
+   padding: 12px 16px 14px;
+ `;
+ 
+-const KpiLabel = styled.div`
+-  font-size: 11.5px;
+-  font-weight: 500;
+-  letter-spacing: 0.08em;
+-  text-transform: uppercase;
+-  color: var(--faint);
+-`;
+-
+-const KpiValue = styled.div`
+-  font-size: 26px;
+-  font-weight: 500;
+-  line-height: 1.2;
+-  letter-spacing: -0.01em;
+-  font-variant-numeric: tabular-nums;
+-  color: var(--text);
+-  display: flex;
+-  align-items: baseline;
+-  gap: 6px;
+-`;
+-
+-const KpiHint = styled.span`
+-  font-size: 13px;
+-  font-weight: 400;
+-  color: var(--muted);
+-  font-variant-numeric: tabular-nums;
+-`;
+-
+-const Delta = styled.span`
+-  align-self: center;
+-  font-size: 12px;
+-  color: var(--ok);
+-  font-variant-numeric: tabular-nums;
+-`;
+-
+-const Spark = styled.div`
+-  display: flex;
+-  align-items: flex-end;
+-  gap: 3px;
+-  height: 26px;
+-  margin-top: 2px;
+-`;
+-
+-const SparkBar = styled.i`
+-  width: 7px;
+-  border-radius: 2px;
+-  background: color-mix(in srgb, var(--accent) 55%, transparent);
+-`;
+-
+ const List = styled.ul`
+   display: flex;
+   flex-direction: column;
+@@ -310,17 +261,27 @@ const TaskRow = styled.li<{ $done: boolean }>`
+   }
+ 
+   && .ant-checkbox-wrapper {
+-    min-width: 0;
+-    flex: 1 1 auto;
++    flex: none;
++  }
++`;
++
++const TaskTitleLink = styled(Link)<{ $done: boolean }>`
++  flex: 1 1 auto;
++  min-width: 0;
++  overflow: hidden;
++  color: ${({ $done }) => ($done ? 'var(--faint)' : 'var(--text)')};
++  font-size: 13.5px;
++  text-decoration: ${({ $done }) => ($done ? 'line-through' : 'none')};
++  text-overflow: ellipsis;
++  white-space: nowrap;
++
++  &:hover {
++    color: var(--accent);
+   }
+ 
+-  && .ant-checkbox-label {
+-    overflow: hidden;
+-    color: ${(props) => (props.$done ? 'var(--faint)' : 'var(--text)')};
+-    font-size: 13.5px;
+-    text-decoration: ${(props) => (props.$done ? 'line-through' : 'none')};
+-    text-overflow: ellipsis;
+-    white-space: nowrap;
++  &:focus-visible {
++    outline: 2px solid var(--accent);
++    outline-offset: 2px;
+   }
+ `;
+ 
+@@ -331,120 +292,175 @@ const Meta = styled.span`
+   flex: none;
+ `;
+ 
+-const Time = styled.span`
++const Time = styled.span<{ $danger?: boolean }>`
+   font-size: 12px;
+-  color: var(--faint);
++  color: ${({ $danger }) => ($danger ? 'var(--danger)' : 'var(--faint)')};
+   font-variant-numeric: tabular-nums;
+   white-space: nowrap;
+ `;
+ 
+-const ItemLink = styled(Link)`
++const WeekGrid = styled.div`
++  display: grid;
++  grid-template-columns: repeat(7, minmax(0, 1fr));
++  gap: 4px;
++`;
++
++const WeekCell = styled.button`
+   display: flex;
++  flex-direction: column;
+   align-items: center;
+-  gap: 10px;
+-  min-height: 34px;
+-  padding: 6px 0;
+-  font-size: 13.5px;
++  gap: 1px;
++  padding: 5px 0;
+   color: var(--text);
++  font: inherit;
+   text-decoration: none;
+-  border-bottom: 1px solid var(--border);
++  background: transparent;
++  border: 1px solid var(--border);
++  border-radius: 10px;
++  cursor: pointer;
+ 
+-  &:last-of-type {
+-    border-bottom: 0;
++  &[data-today='true'] {
++    background: var(--accent-soft);
++    border-color: var(--accent);
++  }
++
++  &[data-selected='true'] {
++    color: var(--on-accent);
++    background: var(--accent);
++    border-color: var(--accent);
++  }
++
++  &[data-selected='true'] span,
++  &[data-selected='true'] strong {
++    color: inherit;
+   }
+ 
+   &:hover {
+-    color: var(--accent);
++    background: var(--hover);
+   }
+-`;
+ 
+-const ItemText = styled.span`
+-  flex: 1 1 auto;
+-  min-width: 0;
+-  overflow: hidden;
+-  text-overflow: ellipsis;
+-  white-space: nowrap;
++  &[data-selected='true']:hover {
++    background: var(--accent);
++  }
++
++  &:focus-visible {
++    outline: 2px solid var(--accent);
++    outline-offset: 2px;
++  }
+ `;
+ 
+-const Caption = styled.p`
+-  margin: 0;
+-  font-size: 11.5px;
++const WeekName = styled.span`
+   color: var(--faint);
++  font-size: 9.5px;
++  letter-spacing: 0.02em;
++  text-transform: uppercase;
+ `;
+ 
+-const RhythmRow = styled.div`
++const WeekDay = styled.strong`
++  font-size: 13px;
++  font-weight: 500;
++  line-height: 1.1;
++`;
++
++const WeekCount = styled.span<{ $on: boolean }>`
++  min-height: 12px;
++  color: ${({ $on }) => ($on ? 'var(--accent)' : 'var(--faint)')};
++  font-size: 10px;
++  line-height: 1.2;
++`;
++
++const ItemLink = styled(Link)`
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   min-height: 34px;
++  padding: 6px 0;
++  font-size: 13.5px;
++  color: var(--text);
++  text-decoration: none;
+   border-bottom: 1px solid var(--border);
+ 
+   &:last-of-type {
+     border-bottom: 0;
+   }
++
++  &:hover {
++    color: var(--accent);
++  }
+ `;
+ 
+-const RhythmTitle = styled.span`
++const ItemText = styled.span`
+   flex: 1 1 auto;
+   min-width: 0;
+   overflow: hidden;
+-  font-size: 13px;
+-  color: var(--text);
+   text-overflow: ellipsis;
+   white-space: nowrap;
+ `;
+ 
+-const Cells = styled.div`
+-  display: flex;
+-  gap: 4px;
+-  flex: none;
++const RingGrid = styled.div`
++  display: grid;
++  grid-template-columns: repeat(4, minmax(0, 1fr));
++  gap: 10px;
++
++  /* Две группы по четыре помещаются в ряд — показываем восемь. */
++  @media (min-width: 1200px) {
++    grid-template-columns: repeat(8, minmax(0, 1fr));
++  }
+ `;
+ 
+-const Cell = styled.i<{ $state: 'on' | 'off'; $today: boolean }>`
+-  width: 14px;
+-  height: 14px;
+-  border-radius: 4px;
+-  border: 1px solid
+-    ${(props) =>
+-      props.$state === 'on'
+-        ? 'color-mix(in srgb, var(--accent) 45%, transparent)'
+-        : props.$today
+-          ? 'var(--border-strong)'
+-          : 'var(--border)'};
+-  background: ${(props) =>
+-    props.$state === 'on' ? 'var(--accent-soft)' : 'transparent'};
++const SpheresPanel = styled(Panel)`
++  padding: 12px 14px;
++  gap: 8px;
+ `;
+ 
+-const SphereRow = styled.div`
++const RingLink = styled(Link)`
+   display: flex;
+   flex-direction: column;
+-  gap: 6px;
+-  padding: 7px 0;
+-  border-bottom: 1px solid var(--border);
++  align-items: center;
++  gap: 4px;
++  min-width: 0;
++  padding: 8px 6px;
++  color: var(--text);
++  text-decoration: none;
++  border-radius: 12px;
+ 
+-  &:last-of-type {
+-    border-bottom: 0;
++  &:hover {
++    background: var(--hover);
++  }
++
++  &:focus-visible {
++    outline: 2px solid var(--accent);
++    outline-offset: 2px;
+   }
+ `;
+ 
+-const SphereTop = styled.div`
+-  display: flex;
+-  align-items: center;
+-  gap: 10px;
+-  font-size: 13px;
++const RingSvg = styled.svg`
++  width: 64px;
++  height: 64px;
++  flex: none;
++
++  @media (max-width: 640px) {
++    width: 52px;
++    height: 52px;
++  }
+ `;
+ 
+-const SphereName = styled.span`
+-  flex: 1 1 auto;
+-  min-width: 0;
++const RingLabel = styled.span`
++  max-width: 100%;
+   overflow: hidden;
++  font-size: 12.5px;
++  font-weight: 500;
+   text-overflow: ellipsis;
+   white-space: nowrap;
++
++  @media (max-width: 640px) {
++    font-size: 11px;
++  }
+ `;
+ 
+-const SpherePercent = styled.span`
+-  font-size: 12px;
+-  color: var(--muted);
++const RingMeta = styled.span`
++  color: var(--faint);
++  font-size: 11px;
+   font-variant-numeric: tabular-nums;
+ `;
+ 
+@@ -461,11 +477,6 @@ const Banner = styled.div`
+   color: var(--text);
+ `;
+ 
+-const LIST_VARIANTS = {
+-  hidden: {},
+-  visible: { transition: { staggerChildren: 0.03 } },
+-} as const;
+-
+ const ITEM_VARIANTS = {
+   hidden: { opacity: 0, y: 8 },
+   visible: {
+@@ -475,24 +486,7 @@ const ITEM_VARIANTS = {
+   },
+ } as const;
+ 
+-function Sparkline({ series }: { series: readonly number[] }) {
+-  const max = Math.max(...series, 0);
+-  if (max === 0) {
+-    return null;
+-  }
+-  return (
+-    <Spark aria-hidden="true">
+-      {series.map((value, index) => (
+-        <SparkBar
+-          key={index}
+-          style={{ height: `${Math.max(4, Math.round((value / max) * 26))}px` }}
+-        />
+-      ))}
+-    </Spark>
+-  );
+-}
+-
+-/** Главная: приветствие, быстрые действия, KPI и виджеты из существующих API. */
++/** Главная: приветствие, быстрые действия и виджеты из существующих API. */
+ function asList<T>(value: unknown): T[] {
+   return Array.isArray(value) ? (value as T[]) : [];
+ }
+@@ -500,74 +494,76 @@ function asList<T>(value: unknown): T[] {
+ export default function Home() {
+   const navigate = useNavigate();
+   const [createOpen, setCreateOpen] = useState(false);
+-
++  const [focusExpanded, setFocusExpanded] = useState(false);
++  const [eventsExpanded, setEventsExpanded] = useState(false);
++  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+   const me = useResource<User>(() => api('/api/me'), []);
+   const profile = useResource<Profile>(() => api('/api/profile'), []);
+   const skippedOnboarding = profile.data?.data?.['onboarding_skipped'] === true;
+   const tasks = useResource<Task[]>(() => api('/api/tasks'), []);
+   const spheres = useResource<Sphere[]>(() => api('/api/spheres'), []);
+   const events = useResource<Event[]>(() => api('/api/events'), []);
+-  const documents = useResource<DocumentItem[]>(
+-    () => api(`/api/documents?limit=${DOCS_LIMIT}`),
+-    [],
+-  );
+-  const notifications = useResource<NotificationsResponse>(
+-    () => api('/api/notifications?limit=20'),
+-    [],
+-  );
+-  const proposals = useResource<Proposal[]>(() => api('/api/proposals'), []);
+   const habits = useResource<Habit[]>(listHabits, []);
++  const goals = useResource<Goal[]>(listGoals, []);
++  const metrics = useResource<Metric[]>(listMetrics, []);
+   const taskAction = useAction(tasks.reload);
+ 
+   const all = asList<Task>(tasks.data);
+   const open = all.filter((task) => task.status !== 'done');
+-  const today = open.filter((task) => isToday(task.due_at));
+-  const week = daysAhead(7);
+-  const weekEvents = asList<Event>(events.data).filter((event) =>
+-    inWindow(event.start_at, week),
++  const nowMs = Date.now();
++  const overdue = open.filter(
++    (task) => task.due_at != null && new Date(task.due_at).getTime() < nowMs,
+   );
+-  const upcoming = asList<Event>(events.data)
+-    .filter((event) => new Date(event.start_at) >= new Date())
++  const week = daysAhead(7);
++  const weekEvents = asList<Event>(events.data)
++    .filter((event) => inWindow(event.start_at, week))
+     .sort((a, b) => a.start_at.localeCompare(b.start_at));
+-  const unread = notifications.data?.unread_count ?? 0;
+-  const unreadItems = asList<Notification>(notifications.data?.items).filter(
+-    (item) => item.read_at === null,
+-  );
+-  const pendingProposals = asList<Proposal>(proposals.data).filter(
+-    (proposal) => proposal.status === 'pending',
+-  );
+-  const signals = unreadItems.length + pendingProposals.length;
+-  const docs = asList<DocumentItem>(documents.data);
+-  const weekDocs = docs.filter((document) =>
+-    inWindow(document.created_at, daysBack(7)),
+-  );
+-  const habitToday = asList<Habit>(habits.data).filter(
+-    (habit) => habit.today,
+-  ).length;
+-  const maxStreak = asList<Habit>(habits.data).reduce(
+-    (best, habit) => Math.max(best, habit.streak),
+-    0,
+-  );
+   const sphereNames = new Map(
+     asList<Sphere>(spheres.data).map((sphere) => [sphere.id, sphere.name]),
+   );
+ 
+-  const taskSeries = seriesBy(open, week, (task) => task.due_at);
+-  const documentSeries = seriesBy(
+-    docs,
+-    daysBack(7),
+-    (document) => document.created_at,
++  // Фокус недели: просроченное, сегодняшнее и ближайшие 7 дней.
++  const focusLimit = startOfToday().getTime() + 7 * DAY_MS;
++  const focusAll = open
++    .filter(
++      (task) =>
++        task.due_at != null && new Date(task.due_at).getTime() < focusLimit,
++    )
++    .sort((a, b) => {
++      // Сверху — сегодняшние, затем просроченные, затем остальные.
++      const rank = (task: Task): number => {
++        if (isToday(task.due_at)) {
++          return 0;
++        }
++        if (task.due_at != null && new Date(task.due_at).getTime() < nowMs) {
++          return 1;
++        }
++        return 2;
++      };
++      const byRank = rank(a) - rank(b);
++      if (byRank !== 0) {
++        return byRank;
++      }
++      return (
++        new Date(a.due_at ?? '').getTime() - new Date(b.due_at ?? '').getTime()
++      );
++    });
++  const visibleFocus = focusExpanded ? focusAll : focusAll.slice(0, 5);
++
++  const eventsByDay = new Map<string, Event[]>(
++    week.map((day) => [dayKey(day), []]),
+   );
+-  const eventSeries = seriesBy(weekEvents, week, (event) => event.start_at);
+-  const eventHours = weekEvents.reduce((sum, event) => {
+-    if (event.all_day || !event.end_at) {
+-      return sum;
++  for (const event of weekEvents) {
++    const key = keyOf(event.start_at);
++    if (key !== null && eventsByDay.has(key)) {
++      eventsByDay.get(key)?.push(event);
+     }
+-    const duration =
+-      (new Date(event.end_at).getTime() - new Date(event.start_at).getTime()) /
+-      3_600_000;
+-    return Number.isFinite(duration) && duration > 0 ? sum + duration : sum;
+-  }, 0);
++  }
++  const dayEvents =
++    selectedDay === null
++      ? weekEvents
++      : weekEvents.filter((event) => keyOf(event.start_at) === selectedDay);
++  const visibleEvents = eventsExpanded ? dayEvents : dayEvents.slice(0, 5);
+ 
+   const sphereRows = asList<Sphere>(spheres.data)
+     .map((sphere) => {
+@@ -580,20 +576,13 @@ export default function Home() {
+           related.length > 0 ? Math.round((done / related.length) * 100) : 0,
+       };
+     })
+-    .filter((row) => row.total > 0)
+-    .sort((a, b) => b.total - a.total)
+-    .slice(0, 5);
++    .sort((a, b) => b.total - a.total);
+ 
+   const name = profileName(profile.data, me.data);
+   const hello =
+     name === ''
+       ? `${greeting(new Date().getHours())}!`
+       : `${greeting(new Date().getHours())}, ${name}`;
+-  const summary = [
+-    `${today.length} ${plural(today.length, 'задача', 'задачи', 'задач')} на сегодня`,
+-    `${unread} непрочитанных`,
+-    `${upcoming.length} ${plural(upcoming.length, 'событие', 'события', 'событий')} впереди`,
+-  ].join(' · ');
+ 
+   async function toggleTask(task: Task): Promise<void> {
+     const next = task.status === 'done' ? 'todo' : 'done';
+@@ -613,7 +602,6 @@ export default function Home() {
+         <PageHeader
+           eyebrow={todayLabel()}
+           title={hello}
+-          description={summary}
+           actions={
+             <>
+               <Button onClick={() => setCreateOpen(true)}>
+@@ -650,102 +638,143 @@ export default function Home() {
+       <ErrorNote error={taskAction.error} form />
+       <Note note={taskAction.note} />
+ 
+-      <Kpis variants={LIST_VARIANTS} initial="hidden" animate="visible">
+-        <Widget variants={ITEM_VARIANTS}>
+-          <Panel>
+-            <Body>
+-              <KpiLabel>Задачи на сегодня</KpiLabel>
+-              <KpiValue>
+-                {tasks.loading ? '—' : today.length}
+-                <KpiHint>из {open.length} в работе</KpiHint>
+-              </KpiValue>
+-              <Sparkline series={taskSeries} />
+-            </Body>
+-          </Panel>
+-        </Widget>
+-        <Widget variants={ITEM_VARIANTS}>
+-          <Panel>
+-            <Body>
+-              <KpiLabel>Привычки</KpiLabel>
+-              <KpiValue>
+-                {habits.loading ? '—' : habitToday}
+-                <KpiHint>из {habits.data?.length ?? 0}</KpiHint>
+-              </KpiValue>
+-            </Body>
+-          </Panel>
+-        </Widget>
+-        <Widget variants={ITEM_VARIANTS}>
+-          <Panel>
+-            <Body>
+-              <KpiLabel>Документы</KpiLabel>
+-              <KpiValue>
+-                {documents.loading ? '—' : docs.length}
+-                {weekDocs.length > 0 ? (
+-                  <Delta>+{weekDocs.length} за неделю</Delta>
+-                ) : null}
+-              </KpiValue>
+-              <Sparkline series={documentSeries} />
+-            </Body>
+-          </Panel>
+-        </Widget>
+-        <Widget variants={ITEM_VARIANTS}>
+-          <Panel>
+-            <Body>
+-              <KpiLabel>События на неделе</KpiLabel>
+-              <KpiValue>
+-                {events.loading
+-                  ? '—'
+-                  : eventHours.toLocaleString('ru-RU', {
+-                      maximumFractionDigits: 1,
+-                    })}
+-                <KpiHint>часов</KpiHint>
+-              </KpiValue>
+-              <Sparkline series={eventSeries} />
+-            </Body>
+-          </Panel>
+-        </Widget>
+-      </Kpis>
++      <SpheresPanel aria-label="Сферы">
++        <ErrorNote error={spheres.error} />
++        {spheres.loading ? <Skeleton lines={2} /> : null}
++        {!spheres.loading && sphereRows.length === 0 ? (
++          <Empty>Сфер пока нет.</Empty>
++        ) : null}
++        <RingGrid>
++          {sphereRows.map((row) => {
++            const color = row.sphere.color ?? 'var(--accent)';
++            return (
++              <RingLink
++                key={row.sphere.id}
++                to={`/spheres/${row.sphere.id}`}
++                title={`${row.sphere.name}: ${row.percent}%`}
++              >
++                <RingSvg
++                  viewBox="0 0 48 48"
++                  role="img"
++                  aria-label={`${row.sphere.name}: выполнено ${row.percent}%`}
++                >
++                  <circle
++                    cx="24"
++                    cy="24"
++                    r={RING_RADIUS}
++                    fill="none"
++                    stroke="var(--border)"
++                    strokeWidth="4"
++                  />
++                  <circle
++                    cx="24"
++                    cy="24"
++                    r={RING_RADIUS}
++                    fill="none"
++                    stroke={color}
++                    strokeWidth="4"
++                    strokeLinecap="round"
++                    strokeDasharray={RING_LENGTH}
++                    strokeDashoffset={RING_LENGTH * (1 - row.percent / 100)}
++                    transform="rotate(-90 24 24)"
++                  />
++                  <text
++                    x="24"
++                    y="28"
++                    textAnchor="middle"
++                    fill="var(--text)"
++                    fontSize="10.5"
++                    fontWeight="500"
++                  >
++                    {row.percent}%
++                  </text>
++                </RingSvg>
++                <RingLabel>{row.sphere.name}</RingLabel>
++                <RingMeta>
++                  {row.total} {plural(row.total, 'задача', 'задачи', 'задач')}
++                </RingMeta>
++              </RingLink>
++            );
++          })}
++        </RingGrid>
++      </SpheresPanel>
++
++      <GrowthRow>
++        <HabitsWidget
++          data={habits.data}
++          loading={habits.loading}
++          error={habits.error}
++          reload={habits.reload}
++        />
++        <GoalsWidget
++          data={goals.data}
++          loading={goals.loading}
++          error={goals.error}
++          reload={goals.reload}
++        />
++        <MetricsWidget
++          data={metrics.data}
++          loading={metrics.loading}
++          error={metrics.error}
++          reload={metrics.reload}
++        />
++      </GrowthRow>
+ 
+       <Board>
+         <Column>
+           <Widget variants={ITEM_VARIANTS} initial="hidden" animate="visible">
+             <Panel>
+               <Head>
+-                <Title id="home-focus">Фокус дня</Title>
+-                {today.length > 0 ? (
+-                  <HeadMeta>{today.length} в работе</HeadMeta>
++                <Title id="home-focus">Фокус недели</Title>
++                {overdue.length > 0 ? (
++                  <Badge label={`просрочено ${overdue.length}`} tone="danger" />
+                 ) : null}
+-                <HeadLink to="/spheres">Все задачи →</HeadLink>
++                <HeadMeta>
++                  {focusAll.length}{' '}
++                  {plural(focusAll.length, 'задача', 'задачи', 'задач')}
++                </HeadMeta>
+               </Head>
+               <Body>
+                 <ErrorNote error={tasks.error} />
+                 {tasks.loading ? <Skeleton lines={3} /> : null}
+-                {!tasks.loading && today.length === 0 ? (
++                {!tasks.loading && focusAll.length === 0 ? (
+                   <EmptyState
+-                    title="На сегодня задач нет"
+-                    hint="Добавьте задачу кнопкой «Задача» или перенесите срок в разделе «Задачи»."
++                    title="На неделю задач нет"
++                    hint="Добавьте задачу кнопкой «Задача» или перенесите срок."
+                   />
+                 ) : null}
+-                {today.length > 0 ? (
++                {focusAll.length > 0 ? (
+                   <List aria-labelledby="home-focus">
+-                    {today.slice(0, 6).map((task) => {
++                    {visibleFocus.map((task) => {
+                       const done = task.status === 'done';
+                       const sphere = task.sphere_id
+                         ? sphereNames.get(task.sphere_id)
+                         : undefined;
++                      const isOverdue =
++                        task.due_at != null &&
++                        new Date(task.due_at).getTime() < nowMs;
+                       return (
+                         <TaskRow key={task.id} $done={done}>
+                           <CheckboxField
+                             label={task.title}
++                            hideLabel
++                            ariaLabel={`Выполнить «${task.title}»`}
+                             checked={done}
+                             onChange={() => void toggleTask(task)}
+                           />
++                          <TaskTitleLink to={`/tasks/${task.id}`} $done={done}>
++                            {task.title}
++                          </TaskTitleLink>
+                           <Meta>
+                             {sphere ? (
+                               <Badge label={sphere} tone="neutral" />
+                             ) : null}
+                             {task.due_at ? (
+-                              <Time>{formatTime(task.due_at)}</Time>
++                              <Time $danger={isOverdue}>
++                                {isToday(task.due_at)
++                                  ? formatTime(task.due_at)
++                                  : shortWhen(task.due_at)}
++                              </Time>
+                             ) : null}
+                           </Meta>
+                         </TaskRow>
+@@ -753,28 +782,14 @@ export default function Home() {
+                     })}
+                   </List>
+                 ) : null}
+-              </Body>
+-            </Panel>
+-          </Widget>
+-
+-          <Widget variants={ITEM_VARIANTS} initial="hidden" animate="visible">
+-            <Panel>
+-              <Head>
+-                <Title id="home-documents">Последние документы</Title>
+-                <HeadLink to="/files">Все файлы →</HeadLink>
+-              </Head>
+-              <Body>
+-                <ErrorNote error={documents.error} />
+-                {documents.loading ? <Skeleton lines={3} /> : null}
+-                {!documents.loading && docs.length === 0 ? (
+-                  <Empty>Файлов пока нет.</Empty>
++                {focusAll.length > 5 ? (
++                  <Button
++                    variant="ghost"
++                    onClick={() => setFocusExpanded((value) => !value)}
++                  >
++                    {focusExpanded ? 'Свернуть' : `Ещё ${focusAll.length - 5}`}
++                  </Button>
+                 ) : null}
+-                {docs.slice(0, 5).map((document) => (
+-                  <ItemLink key={document.id} to={`/files/${document.id}`}>
+-                    <ItemText>{document.title}</ItemText>
+-                    <DocBadge status={document.status} />
+-                  </ItemLink>
+-                ))}
+               </Body>
+             </Panel>
+           </Widget>
+@@ -784,153 +799,106 @@ export default function Home() {
+           <Widget variants={ITEM_VARIANTS} initial="hidden" animate="visible">
+             <Panel>
+               <Head>
+-                <Title id="home-rhythm">Ритм</Title>
+-                {maxStreak > 0 ? (
+-                  <HeadMeta>
+-                    {maxStreak} {plural(maxStreak, 'день', 'дня', 'дней')}{' '}
+-                    подряд
+-                  </HeadMeta>
++                <Title id="home-events">Неделя</Title>
++                <HeadMeta>
++                  {selectedDay === null
++                    ? `${weekEvents.length} ${plural(
++                        weekEvents.length,
++                        'событие',
++                        'события',
++                        'событий',
++                      )}`
++                    : `${dayEvents.length} ${plural(
++                        dayEvents.length,
++                        'событие',
++                        'события',
++                        'событий',
++                      )} · ${longDay(selectedDay)}`}
++                </HeadMeta>
++                {selectedDay !== null ? (
++                  <Button
++                    variant="ghost"
++                    onClick={() => {
++                      setSelectedDay(null);
++                      setEventsExpanded(false);
++                    }}
++                  >
++                    Вся неделя
++                  </Button>
+                 ) : null}
+-                <HeadLink to="/growth">Открыть →</HeadLink>
++                <HeadLink to="/calendar">Весь календарь →</HeadLink>
+               </Head>
+               <Body>
+-                <ErrorNote error={habits.error} />
+-                {habits.loading ? <Skeleton lines={3} /> : null}
+-                {!habits.loading && asList<Habit>(habits.data).length === 0 ? (
+-                  <Empty>Привычек пока нет — добавьте их в «Развитии».</Empty>
+-                ) : null}
+-                {asList<Habit>(habits.data)
+-                  .slice(0, 5)
+-                  .map((habit) => {
+-                    const days = daysBack(7);
+-                    const todayKey = dayKey(startOfToday());
+-                    const history = habit.dates;
+-                    const markedKeys = new Set(
+-                      (history ?? [])
+-                        .map((value) => keyOf(value))
+-                        .filter((value): value is string => value !== null),
+-                    );
+-                    const isMarked = (key: string): boolean =>
+-                      history !== undefined
+-                        ? markedKeys.has(key)
+-                        : (habit.today && key === todayKey) ||
+-                          keyOf(habit.last_log) === key;
+-                    const markedCount = days.filter((day) =>
+-                      isMarked(dayKey(day)),
+-                    ).length;
++                <ErrorNote error={events.error} />
++                <WeekGrid>
++                  {week.map((day) => {
++                    const key = dayKey(day);
++                    const events = eventsByDay.get(key) ?? [];
++                    const isToday = key === dayKey(startOfToday());
++                    const selected = selectedDay === key;
+                     return (
+-                      <RhythmRow key={habit.id}>
+-                        <RhythmTitle>{habit.title}</RhythmTitle>
+-                        <Cells
+-                          role="img"
+-                          aria-label={`${habit.title}: отмечено ${markedCount} из 7 дней`}
+-                        >
+-                          {days.map((day) => {
+-                            const key = dayKey(day);
+-                            const marked = isMarked(key);
+-                            return (
+-                              <Cell
+-                                key={key}
+-                                $state={marked ? 'on' : 'off'}
+-                                $today={key === todayKey}
+-                                title={marked ? 'отмечено' : 'нет отметки'}
+-                              />
+-                            );
+-                          })}
+-                        </Cells>
+-                      </RhythmRow>
++                      <WeekCell
++                        key={key}
++                        type="button"
++                        data-today={isToday}
++                        data-selected={selected}
++                        aria-pressed={selected}
++                        aria-label={`${longDay(key)}: ${events.length} событий`}
++                        title={events.length > 0 ? events[0]?.title : undefined}
++                        onClick={() => {
++                          setSelectedDay((value) =>
++                            value === key ? null : key,
++                          );
++                          setEventsExpanded(false);
++                        }}
++                      >
++                        <WeekName>{WEEKDAY_SHORT[day.getDay()]}</WeekName>
++                        <WeekDay>{day.getDate()}</WeekDay>
++                        <WeekCount $on={events.length > 0}>
++                          {events.length > 0 ? events.length : '·'}
++                        </WeekCount>
++                      </WeekCell>
+                     );
+                   })}
+-                {asList<Habit>(habits.data).length > 0 ? (
+-                  <Caption>Отметки за последние 7 дней.</Caption>
++                </WeekGrid>
++                {events.loading ? <Skeleton lines={2} /> : null}
++                {!events.loading && dayEvents.length === 0 ? (
++                  <Empty>
++                    {selectedDay === null
++                      ? 'Событий на неделе нет — добавьте в календаре.'
++                      : 'В этот день событий нет.'}
++                  </Empty>
+                 ) : null}
+-              </Body>
+-            </Panel>
+-          </Widget>
+-
+-          <Widget variants={ITEM_VARIANTS} initial="hidden" animate="visible">
+-            <Panel>
+-              <Head>
+-                <Title id="home-events">Ближайшие события</Title>
+-                <HeadLink to="/calendar">Весь календарь →</HeadLink>
+-              </Head>
+-              <Body>
+-                <ErrorNote error={events.error} />
+-                {events.loading ? <Skeleton lines={3} /> : null}
+-                {!events.loading && upcoming.length === 0 ? (
+-                  <Empty>Событий впереди нет — добавьте в календаре.</Empty>
+-                ) : null}
+-                {upcoming.slice(0, 4).map((event) => (
+-                  <ItemLink key={`event-${event.id}`} to="/calendar">
++                {visibleEvents.map((event) => (
++                  <ItemLink
++                    key={`event-${event.id}-${event.start_at}`}
++                    to={calendarEventUrl(event)}
++                  >
+                     <ItemText>{event.title}</ItemText>
+-                    <Time>{formatDateTime(event.start_at)}</Time>
++                    <Time>
++                      {selectedDay === null
++                        ? event.all_day
++                          ? shortWhen(event.start_at).split(',')[0]
++                          : shortWhen(event.start_at)
++                        : event.all_day
++                          ? 'весь день'
++                          : formatTime(event.start_at)}
++                    </Time>
+                   </ItemLink>
+                 ))}
+-              </Body>
+-            </Panel>
+-          </Widget>
+-
+-          <Widget variants={ITEM_VARIANTS} initial="hidden" animate="visible">
+-            <Panel>
+-              <Head>
+-                <Title id="home-spheres">Сферы</Title>
+-                <HeadLink to="/spheres">Все сферы →</HeadLink>
+-              </Head>
+-              <Body>
+-                <ErrorNote error={spheres.error} />
+-                {spheres.loading ? <Skeleton lines={3} /> : null}
+-                {!spheres.loading && sphereRows.length === 0 ? (
+-                  <Empty>Пока нет задач по сферам.</Empty>
++                {dayEvents.length > 5 ? (
++                  <Button
++                    variant="ghost"
++                    onClick={() => setEventsExpanded((value) => !value)}
++                  >
++                    {eventsExpanded
++                      ? 'Свернуть'
++                      : `Ещё ${dayEvents.length - 5}`}
++                  </Button>
+                 ) : null}
+-                {sphereRows.map((row) => (
+-                  <SphereRow key={row.sphere.id}>
+-                    <SphereTop>
+-                      <SphereName>{row.sphere.name}</SphereName>
+-                      <SpherePercent>
+-                        {row.total}{' '}
+-                        {plural(row.total, 'задача', 'задачи', 'задач')}
+-                      </SpherePercent>
+-                    </SphereTop>
+-                    <Progress
+-                      percent={row.percent}
+-                      showInfo={false}
+-                      size="small"
+-                      aria-label={`${row.sphere.name}: выполнено ${row.percent}%`}
+-                    />
+-                  </SphereRow>
+-                ))}
+               </Body>
+             </Panel>
+           </Widget>
+-
+-          {signals > 0 ? (
+-            <Widget variants={ITEM_VARIANTS} initial="hidden" animate="visible">
+-              <Panel>
+-                <Head>
+-                  <Title id="home-signals">Агент заметил</Title>
+-                  <HeadMeta>
+-                    {signals} {plural(signals, 'сигнал', 'сигнала', 'сигналов')}
+-                  </HeadMeta>
+-                </Head>
+-                <Body>
+-                  {pendingProposals.slice(0, 2).map((proposal) => (
+-                    <ItemLink key={`proposal-${proposal.id}`} to="/chat">
+-                      <ItemText>Предложение: {proposal.kind}</ItemText>
+-                    </ItemLink>
+-                  ))}
+-                  {unreadItems.slice(0, 3).map((item) => (
+-                    <ItemLink
+-                      key={`notification-${item.id}`}
+-                      to={item.link ?? '/notifications'}
+-                    >
+-                      <ItemText>{item.title}</ItemText>
+-                      <Time>{formatDateTime(item.created_at)}</Time>
+-                    </ItemLink>
+-                  ))}
+-                </Body>
+-              </Panel>
+-            </Widget>
+-          ) : null}
+         </Column>
+       </Board>
+       <TaskCreateModal
+diff --git a/web/src/pages/space/ui/Space.tsx b/web/src/pages/space/ui/Space.tsx
+index 95e9d01b..dbb6d7bb 100644
+--- a/web/src/pages/space/ui/Space.tsx
++++ b/web/src/pages/space/ui/Space.tsx
+@@ -3,6 +3,7 @@ import { Link } from 'react-router';
+ import { PageFrame, PageHeader, Panel } from '../../../shared/ui';
+ 
+ const ITEMS = [
++  { to: '/journal', label: 'Дневник', hint: 'Записи и обзоры за период' },
+   { to: '/calendar', label: 'Календарь', hint: 'События и повторы' },
+   { to: '/spheres', label: 'Сферы', hint: 'Направления жизни' },
+   { to: '/projects', label: 'Проекты', hint: 'Цели и прогресс' },
+@@ -61,13 +62,13 @@ export default function Space() {
+         <PageHeader
+           eyebrow="Разделы"
+           title="Space"
+-          description="Рабочие разделы: календарь, сферы, проекты, задачи, люди, файлы."
++          description="Рабочие разделы: дневник, календарь, сферы, проекты, задачи, люди, файлы."
+         />
+       }
+     >
+       <Grid aria-label="Разделы">
+         {ITEMS.map((item) => (
+-          <Card as="li" key={item.to}>
++          <Card as="li" key={item.label}>
+             <CardLink to={item.to}>
+               <Label>{item.label}</Label>
+               <Hint>{item.hint}</Hint>
+diff --git a/web/src/shared/api/index.ts b/web/src/shared/api/index.ts
+index f8fd3850..92406778 100644
+--- a/web/src/shared/api/index.ts
++++ b/web/src/shared/api/index.ts
+@@ -1169,10 +1169,14 @@ export function deleteHabit(id: number): Promise<void> {
+ }
+ 
+ /** Отметка привычки за день (`date` по умолчанию — сегодня). */
+-export function logHabit(id: number, done = true): Promise<Habit> {
++export function logHabit(
++  id: number,
++  done = true,
++  day?: string,
++): Promise<Habit> {
+   return api<Habit>(`/api/habits/${id}/log`, {
+     method: 'POST',
+-    body: JSON.stringify({ done }),
++    body: JSON.stringify(day === undefined ? { done } : { done, date: day }),
+   });
+ }
+ 
+@@ -1311,7 +1315,11 @@ export function createJournal(input: JournalInput): Promise<JournalEntry> {
+   });
+ }
+ 
+-export type ReviewKind = 'review.daily' | 'review.weekly';
++export type ReviewKind =
++  | 'review.daily'
++  | 'review.weekly'
++  | 'review.quarterly'
++  | 'review.yearly';
+ 
+ export interface Review {
+   id: number;
+@@ -1328,10 +1336,13 @@ export function listReviews(kind?: ReviewKind, limit = 20): Promise<Review[]> {
+   return api<Review[]>(`/api/reviews${query({ kind, limit })}`);
+ }
+ 
+-export function generateReview(kind: ReviewKind): Promise<Review> {
++export function generateReview(
++  kind: ReviewKind,
++  force = true,
++): Promise<Review> {
+   return api<Review>('/api/reviews/generate', {
+     method: 'POST',
+-    body: JSON.stringify({ kind }),
++    body: JSON.stringify({ kind, force }),
+   });
+ }
+ 
+diff --git a/web/src/shared/ui/controls.tsx b/web/src/shared/ui/controls.tsx
+index 07dcd6cb..8364bf42 100644
+--- a/web/src/shared/ui/controls.tsx
++++ b/web/src/shared/ui/controls.tsx
+@@ -689,10 +689,15 @@ export function CheckboxField({
+   defaultChecked,
+   checked,
+   onChange,
++  hideLabel = false,
++  ariaLabel,
+ }: FieldProps & {
+   defaultChecked?: boolean;
+   checked?: boolean;
+   onChange?: (checked: boolean) => void;
++  /** Скрыть текст рядом с чекбоксом: подпись-ссылка рендерится отдельно. */
++  hideLabel?: boolean;
++  ariaLabel?: string;
+ }) {
+   const inputId = useFieldId(label, id, name);
+   return (
+@@ -705,9 +710,10 @@ export function CheckboxField({
+           {...(checked === undefined && defaultChecked !== undefined
+             ? { defaultChecked }
+             : {})}
++          aria-label={ariaLabel ?? label}
+           onChange={(event) => onChange?.(event.target.checked)}
+         >
+-          {label}
++          {hideLabel ? null : label}
+         </Checkbox>
+       </CheckRow>
+       {hint ? <FieldHint>{hint}</FieldHint> : null}
+diff --git a/web/src/shared/ui/surface.tsx b/web/src/shared/ui/surface.tsx
+index 420c05d5..e1d7f506 100644
+--- a/web/src/shared/ui/surface.tsx
++++ b/web/src/shared/ui/surface.tsx
+@@ -53,7 +53,7 @@ export function Card({
+ 
+ export interface TabItem {
+   key: string;
+-  label: string;
++  label: ReactNode;
+   children: ReactNode;
+ }
+ 
