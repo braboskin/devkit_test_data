@@ -4,15 +4,17 @@ type: report
 title: Отчёт T-905BCEFE
 task: T-905BCEFE
 status: final
-created_at: 2026-12-02T14:54:36.094Z
-updated_at: 2026-12-02T14:54:36.094Z
+created_at: 2026-12-02T15:34:30.084Z
+updated_at: 2026-12-02T15:34:30.084Z
 ---
 
 # T-905BCEFE — Автозапуск двух профилей воркера на одном ПК
 
 Тип `feature`, фактический размер `S` (поле `M` в devkit оставлено от v1).
-Ветка `devkit/T-905BCEFE` от `main@7777c353`. Коммит `e1becd2d`.
-devkit codeSha: `9f5b7165493102f34fc662899f0b4d35b989ed48`.
+Ветка `devkit/T-905BCEFE` от `main@7777c353`. Коммиты: `e1becd2d` (фича),
+`93a28bab` (таргетинг `-Login`), `fdafaa9f` (PID/`-Status`/тесты),
+`4986daed` (format). Git HEAD `4986daed`; devkit codeSha:
+`07e82cd785542e9a352e8b9a43d107d5e7cf0046`.
 План: `plans/T-905BCEFE/v2.md`, approved; v1 (полный агент) заменён.
 
 ## Что сделано
@@ -20,14 +22,18 @@ devkit codeSha: `9f5b7165493102f34fc662899f0b4d35b989ed48`.
 - **`scripts/start-workers.ps1`** — один скрипт на ПК:
   - конфиг `%USERPROFILE%\.atlas\workers.json` (`baseUrl`, `profiles`);
   - `-Profiles alice,bob -BaseUrl https://...` — setup;
-  - `-Login` — для каждого профиля останавливает старый процесс (если был) и
-    запускает `worker.py --login`; подтверждение с телефона нужного аккаунта,
-    токен сохраняется в `~/.atlas/worker-<profile>.token`;
+  - `-Login` — для выбранных профилей запускает `worker.py --login`
+    (переподключает и после отзыва токена), подтверждение с телефона нужного
+    аккаунта; токен — `~/.atlas/worker-<profile>.token`; старый процесс
+    останавливается только после успешного сохранения нового токена и сразу
+    поднимается новый;
   - `-Start`/по умолчанию — поднимает по воркеру на профиль, отдельные
     токены/логи/PID, без дублей;
   - `-InstallStartup` — `AtlasWorkers.cmd` в `shell:startup` (без admin),
     `-RemoveStartup` — удалить;
-  - `-Status` — токен, PID, последняя строка лога; `-Stop` — остановить;
+  - `-Status` — токен, PID, последние строки stdout/stderr (видно отзыв
+    токена); `-Stop` — остановить по PID + времени старта, не трогая чужой
+    процесс;
   - `-DryRun` — ничего не пишет и не запускает.
 - **Разделение аккаунтов.** Профили не перезаписывают токены: у каждого свой
   файл, лог, PID и процесс. Серверная изоляция не меняется.
@@ -52,32 +58,33 @@ scope — план v2. Задачу не пересоздавали; файлы 
 
 ## Проверки
 
-Все 10 обязательных проверок — `passed` на codeSha `9f5b7165…`
-(git HEAD `e1becd2d`):
+Все 10 обязательных проверок — `passed` на codeSha `07e82cd7…`
+(git HEAD `4986daed`):
 
 | Проверка | check id | Результат |
 | --- | --- | --- |
-| `web-build` | `CH-b522dcb8442b` | exit 0, vite build |
-| `typecheck-web` | `CH-6cce8c02d6cd` | exit 0, `tsc --noEmit` |
-| `lint-web` | `CH-3f32178a3a16` | exit 0, `eslint .` |
-| `arch-web` | `CH-1626ee40b6bd` | exit 0, `steiger ./src` |
-| `e2e` | `CH-88e949a6eb25` | exit 0, 112 passed (1.6m) |
-| `a11y` | `CH-55a52be77f65` | exit 0, 28 passed (43.2s) |
-| `unit-tests` | `CH-9426dba18b81` | exit 0, 510 tests OK (334s) |
-| `lint-python` | `CH-8bb323115102` | exit 0, ruff check + format |
-| `typecheck-python` | `CH-fdc58971d46e` | exit 0, mypy, 147 files |
-| `arch-python` | `CH-32a550da326b` | exit 0, 4 tests OK |
+| `web-build` | `CH-efebda29340e` | exit 0, vite build |
+| `typecheck-web` | `CH-581f9f76de80` | exit 0, `tsc --noEmit` |
+| `lint-web` | `CH-f0a7ab3d8a6d` | exit 0, `eslint .` |
+| `arch-web` | `CH-717cac1590d1` | exit 0, `steiger ./src` |
+| `e2e` | `CH-311453f337a6` | exit 0, 112 passed (1.6m) |
+| `a11y` | `CH-975e63419e4b` | exit 0, 28 passed (43.0s) |
+| `unit-tests` | `CH-d86f9807a687` | exit 0, 513 tests OK (339s) |
+| `lint-python` | `CH-fa55134ead4b` | exit 0, ruff check + format |
+| `typecheck-python` | `CH-e046bce3a623` | exit 0, mypy, 147 files |
+| `arch-python` | `CH-39db5d85e136` | exit 0, 4 tests OK |
 
 Точечно:
 
-- `tests.test_start_workers` — 6/6 (dry-run не пишет конфиг; setup пишет два
-  профиля; отказ на `../evil` и `file://`; startup dry-run; status).
+- `tests.test_start_workers` — 9/9: dry-run без side effects; setup пишет два
+  профиля; отказ на `../evil`, `file://`, коллизию регистра; `-Status`-фильтр
+  не перезаписывает конфиг; startup dry-run сохраняет `-Config`;
+  **реальный запуск двух dummy-профилей** с разными PID и `-Stop`.
 - Синтаксис скрипта в Windows PowerShell 5.1 — ok (UTF-8 BOM; без BOM 5.1
-  ломает кириллицу, это проверено).
-- Ручной smoke на этой машине: два временных профиля (`smokea`, `smokeb`) с
-  dummy-токенами и `BaseUrl http://127.0.0.1:9` — запущены два разных PID,
-  `-Status` показал два профиля и логи, `-Stop` остановил оба. Токены/логи/PID
-  удалены; реальные аккаунты не трогались.
+  ломает кириллицу, проверено).
+- Ручной smoke: два временных профиля (`smokea`, `smokeb`) с dummy-токенами и
+  `BaseUrl http://127.0.0.1:9` — запущены два разных PID, `-Status` показал
+  профили и логи, `-Stop` остановил оба; токены/логи/PID удалены.
 - `-InstallStartup` проверен только в `-DryRun` (файл в реальной автозагрузке
   не создавался); реальный ребут/вход в Windows не воспроизводился.
 
@@ -90,14 +97,24 @@ scope — план v2. Задачу не пересоздавали; файлы 
 | Автозагрузка `.cmd` | `-InstallStartup -DryRun` | код есть; реальный Startup не проверен |
 | `-Status/-Stop/-RemoveStartup/-DryRun` | tests + smoke | выполнен |
 | UI/README | diff | выполнен |
-| Checks | 10/10 на `9f5b7165…` | выполнен |
+| Checks | 10/10 на `07e82cd7…` | выполнен |
 | Scope | 4 файла плана v2; метаданные v1 | раскрыто выше |
 | Git | ветка `devkit/T-905BCEFE`, база `7777c353` | чисто |
 
 ## Независимая проверка
 
-- Ожидается skeptic-проход по `e1becd2d` (PowerShell 5.1, автозагрузка,
-  PID/токены, dry-run, teeth тестов). Результат будет добавлен перед `done`.
+- **skeptic (первый проход, `e1becd2d`)**: fail — `-Login -Profiles alice` не
+  работает/перезаписывает конфиг; неудачный login гасит все профили; коллизия
+  регистра не проверяется; `-Status` не читает stderr; тесты не запускают
+  реальные процессы; плюс minor по dry-run/Startup/PID/exit code.
+- **Исправлено в `93a28bab`/`fdafaa9f`**: `-Profiles` без `-BaseUrl` — фильтр,
+  конфиг не перезаписывается; `-Login` переподключает выбранные профили и
+  стартует каждый сразу после успеха; имена — lower-case + проверка коллизии;
+  `-Status` показывает stderr; PID хранит start-time, чужой процесс не
+  убивается; `-InstallStartup` сохраняет `-Config`; dry-run не создаёт каталог;
+  тест реально поднимает два процесса и проверяет разные PID.
+- **Повторная проверка** исправлений на `4986daed` запрошена у skeptic; `done`
+  ставит владелец.
 
 ## Риски
 
@@ -109,9 +126,12 @@ scope — план v2. Задачу не пересоздавали; файлы 
   сохраняется; локально это цена одного ПК.
 - **R4. `shell:startup` и политики.** `.cmd` может быть запрещён групповой
   политикой; `-Status`/README подсказывают, но автоматического обхода нет.
-- **R5. PID.** Перед остановкой проверяется, что процесс — `python*`; при
-  переиспользовании PID чужой процесс не убивается. Остаётся редкое окно, если
-  PID занят другим python.
+- **R5. PID.** В PID-файле хранится PID + время старта; `-Stop` не убивает
+  процесс, если время не совпало. Если PID-файл испорчен, воркер не останавливается
+  автоматически — помогает `-Status`/ручная проверка.
+- **R8. Код возврата `-Start`.** Пропущенный профиль (нет токена) или сразу
+  упавший процесс даёт warning, но скрипт возвращает 0; автозагрузка это не
+  различает. Диагноз — в логе/`-Status`.
 - **R6. VPS-адрес.** `127.0.0.1` предупреждает; телефон такую ссылку не откроет.
 - **R7. Откат.** `-Stop`, `-RemoveStartup`, удалить `workers.json` и токены;
   серверных изменений и миграций нет.
