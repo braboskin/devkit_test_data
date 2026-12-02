@@ -9,7 +9,8 @@
 - Обзоры считаются по фактам периода (отметки привычек, записи метрик и
   дневника, задачи со сроком в периоде); добавлены `review.quarterly` и
   `review.yearly`, `force`-пересборка; отменённые/будущие задачи не попадают в
-  «без выполнения»; сравнение метрик — с предыдущим календарным периодом.
+  «без выполнения»; сводка задач считает все задачи периода кроме отменённых,
+  выполненные — отдельно; сравнение метрик — с предыдущим календарным периодом.
 - Главная: цели, привычки и метрики стали виджетами (5 + «Ещё»); панель колец
   сфер без заголовка в самом верху; «Фокус недели» со ссылкой на задачу и без
   «Все задачи»; виджет «Неделя» с фильтром по дню и deep link события; пульс
@@ -20,8 +21,9 @@
 - Календарь открывается на неделе; deep link `?view=timeGridWeek&date=…&event=ID`
   открывает нужную неделю и модалку события (для повторов — совпадение по id и
   дате).
-- Обновлены unit-тесты, e2e-моки и e2e/a11y: новые home/journal спеки, действия
-  виджетов, запись/генерация обзора/ритм, deep link повторяющегося события.
+- Обновлены unit-тесты, e2e-моки и e2e/a11y: действия виджетов, запись и
+  генерация обзора, ритм, 5 + «Ещё», все четыре вида обзора, повторяющееся
+  событие, задачи периода и предыдущий календарный квартал.
 
 ## Изменения
 
@@ -35,8 +37,10 @@
 - Тесты: `tests/test_growth.py`, `tests/test_web_acceptance.py`,
   `tests/test_isolation.py` (time-dependent даты RRULE стабилизированы),
   `web/e2e/**` (включая `home.spec.ts` и `journal.spec.ts`).
-- Коммиты в ветке `devkit/T-A43933ED`: `d9dbd979` (основная реализация) и
-  `950dba23` (правки по независимому ревью).
+- Коммиты в ветке `devkit/T-A43933ED`: `d9dbd979` (основная реализация),
+  `950dba23` (правки по ревью: события с expand, пустое значение цели,
+  отменённые задачи, период обзоров) и `f267a8e0` (сводка задач периода,
+  регрессия предыдущего квартала, e2e окна событий/5+Ещё/четырёх видов).
 
 ## Проверки
 
@@ -45,30 +49,47 @@
 
 | Проверка | Check id | Результат |
 | --- | --- | --- |
-| web-build | `CH-d02be7818887` | passed, exit 0 |
-| typecheck-web | `CH-7727ec408497` | passed, exit 0 |
-| lint-web | `CH-a42379ff3bef` | passed, exit 0 |
-| arch-web | `CH-60be5672f50b` | passed, exit 0 |
-| e2e | `CH-fd5f7558ce8a` | passed, 106 тестов |
-| a11y | `CH-76ce3d9b72c8` | passed, 27 тестов |
-| unit-tests | `CH-bf1c8adc7f2e` | passed, 490 тестов |
-| lint-python | `CH-59ef00aa1fc1` | passed, exit 0 |
-| typecheck-python | `CH-db6bfb196c56` | passed, exit 0 |
-| arch-python | `CH-7a300faf05e3` | passed, exit 0 |
+| web-build | `CH-e0dba0fb49f7` | passed, exit 0 |
+| typecheck-web | `CH-604daadf34cc` | passed, exit 0 |
+| lint-web | `CH-4fe6ad2c6940` | passed, exit 0 |
+| arch-web | `CH-6a3e83581fb8` | passed, exit 0 |
+| e2e | `CH-c6cbc2b81947` | passed, 107 тестов |
+| a11y | `CH-cffc4ca2d619` | passed, 27 тестов |
+| unit-tests | `CH-7cb7f41b9b2c` | passed, 491 тест |
+| lint-python | `CH-f6e2fc4e5b45` | passed, exit 0 |
+| typecheck-python | `CH-ecd107d25019` | passed, exit 0 |
+| arch-python | `CH-df584a692d13` | passed, exit 0 |
 
-Дополнительно: `npx prettier --check .` — чисто; ручная проверка стенда
-`http://127.0.0.1:8000` (кольца, задача→карточка, день→фильтр, событие→календарь
-и модалка, обзоры периода).
+Команды и хвосты вывода (exit code 0):
+
+```text
+web: npx prettier --check . -> All matched files use Prettier code style!
+web: npm run build -> built
+web: npx tsc --noEmit -> без ошибок
+web: npx eslint . -> без ошибок
+web: npx steiger ./src -> No problems found
+web: npx playwright test --grep-invert "axe:" -> 107 passed
+web: npx playwright test a11y.spec.ts -> 27 passed
+python: unittest discover -s tests -> OK (491)
+python: ruff check . -> All checks passed
+python: ruff format --check . -> 290 files already formatted
+python: mypy -> Success: no issues found
+python: unittest tests.test_architecture -> OK
+```
+
+Дополнительно: ручная проверка стенда `http://127.0.0.1:8000` (кольца,
+задача→карточка, день→фильтр, событие→календарь и модалка, обзоры периода).
 
 ## Риски
 
 - В обзорах цели показывают **текущий** прогресс: истории прогресса по периодам
   в БД нет, summary это подписывает. Исторический срез — отдельная задача.
-- Изменены два теста вне перечисленного в плане scope: `test_web_acceptance.py`
+- Изменены тесты вне перечисленного в плане scope: `tests/test_web_acceptance.py`
   (Home больше не использует notifications, проверка перенесена на
-  `shared/ui/notifications.tsx`) и `test_isolation.py` (RRULE-даты сделаны
+  `shared/ui/notifications.tsx`) и `tests/test_isolation.py` (RRULE-даты сделаны
   будущими, чтобы `overdue`-фильтр не зависел от времени суток). Покрытие не
-  ослаблено, проверки `unit-tests` зелёные.
+  ослаблено, `unit-tests` зелёные. Новые e2e `home.spec.ts`/`journal.spec.ts`
+  также добавлены сверх списка Scope, но требуются acceptance плана.
 - Моки e2e дополнены массивами growth-эндпоинтов: fallback `{}` ломал виджеты.
 - Старые ссылки `/growth` обрабатываются redirect-ом; закладки на удалённые
   вкладки старой страницы не поддерживаются.
