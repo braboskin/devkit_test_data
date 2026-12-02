@@ -3,7 +3,7 @@ id: T-1AFFB3C4
 project: atlas
 epic: null
 title: "docs: README, DEPLOY и STAND для релиза 0.1"
-status: inbox
+status: cancelled
 type: chore
 size: M
 priority: high
@@ -19,7 +19,7 @@ plan_version: 1
 report: docs/reports/T-1AFFB3C4.md
 assignee: null
 created_at: 2026-12-02T18:46:41.762Z
-updated_at: 2026-12-02T20:35:22.937Z
+updated_at: 2026-12-02T20:38:42.842Z
 ---
 
 # docs: README, DEPLOY и STAND для релиза 0.1
