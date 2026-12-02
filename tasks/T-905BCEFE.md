@@ -3,7 +3,7 @@ id: T-905BCEFE
 project: atlas
 epic: null
 title: "ПК-агент: автозапуск воркера для двух аккаунтов на одном ПК"
-status: planned
+status: in_progress
 type: feature
 size: M
 priority: high
@@ -29,9 +29,9 @@ depends_on:
   - T-C567D53C
 plan_version: 2
 report: docs/reports/T-905BCEFE.md
-assignee: null
+assignee: agent
 created_at: 2026-12-02T14:05:00.761Z
-updated_at: 2026-12-02T14:38:53.870Z
+updated_at: 2026-12-02T14:39:01.180Z
 ---
 
 # ПК-агент: автозапуск воркера для двух аккаунтов на одном ПК
