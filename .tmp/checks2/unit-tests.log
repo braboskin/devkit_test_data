@@ -1,10 +1,18 @@
-﻿.venv\Scripts\python.exe : ...........INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
-строка:12 знак:1
-+ .venv\Scripts\python.exe -m unittest @args 2>&1 | Out-File -Encoding  ...
-+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (...........INFO...PostgresqlImpl.:String) [], RemoteException
+﻿python.exe : ..yadisk oauth state mismatch
+строка:1 знак:276
++ ... epo; $out = & .venv\Scripts\python.exe -m unittest discover -s tests  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (..yadisk oauth state mismatch:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
+yadisk oauth state mismatch
+..........indexing failed for document 1: RuntimeError
+.......................................................................................................................
+...........indexing failed for document 1: RuntimeError
+indexing failed for document 1: RuntimeError
+........................yadisk token is unavailable: remote original of document 1 kept
+........................................................................................INFO  [alembic.runtime.migratio
+n] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001_m1, M1: ��������� �7 �� � ������������, ������ � �������� ��
 �����.
@@ -18,6 +26,50 @@ INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls
 ��� (�������/���������).
 INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
 ������, Web Push ��������, ���������.
+INFO  [alembic.runtime.migration] Running upgrade 0006_notifications -> 0007_job_priority, T-46BE9A0F: ��������� ������
+� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running upgrade 0007_job_priority -> 0008_growth, M5: �������� � ����, ��������, ����
+���, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running upgrade 0008_growth -> 0009_ui_fields, UI: ���� ��� ����� �������� � �������,
+ ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running upgrade 0009_ui_fields -> 0010_message_meta, ���: meta ������ (deep/model) ��
+� �������.
+INFO  [alembic.runtime.migration] Running upgrade 0010_message_meta -> 0011_chat_dsh, ��� � ����� DSH: ���/�����, jobs 
+� ����, usage ����������.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running upgrade 0012_task_sphere_required -> 0013_document_person, ��������� ����� ��
+�� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0014_document_task -> 0013_document_person, ��������� ����� ���� ��
+������� � ������.
+INFO  [alembic.runtime.migration] Running downgrade 0013_document_person -> 0012_task_sphere_required, ��������� ����� 
+���� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running downgrade 0012_task_sphere_required -> 0011_chat_dsh, ����� ������ ����������
+�: tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running downgrade 0011_chat_dsh -> 0010_message_meta, ��� � ����� DSH: ���/�����, job
+s � ����, usage ����������.
+INFO  [alembic.runtime.migration] Running downgrade 0010_message_meta -> 0009_ui_fields, ���: meta ������ (deep/model) 
+��� �������.
+INFO  [alembic.runtime.migration] Running downgrade 0009_ui_fields -> 0008_growth, UI: ���� ��� ����� �������� � ������
+�, ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running downgrade 0008_growth -> 0007_job_priority, M5: �������� � ����, ��������, ��
+�����, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running downgrade 0007_job_priority -> 0006_notifications, T-46BE9A0F: ��������� ����
+��� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running downgrade 0006_notifications -> 0005_agent_calls, M4: ����������� � ����� ���
+��������, Web Push ��������, ���������.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0005_agent_calls -> 0004_agent, A16: ����� ������� ���������� �����
+����� (�������/���������).
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0004_agent -> 0003_worker_singleflight, M3: ����� � LLM-�����, ����
+���/���������, ������, ���, �����������, ��������.
 .INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
 INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001_m1, M1: ��������� �7 �� � ������������, ������ � �������� ��
@@ -32,8 +84,78 @@ INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls
 ��� (�������/���������).
 INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
 ������, Web Push ��������, ���������.
+INFO  [alembic.runtime.migration] Running upgrade 0006_notifications -> 0007_job_priority, T-46BE9A0F: ��������� ������
+� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running upgrade 0007_job_priority -> 0008_growth, M5: �������� � ����, ��������, ����
+���, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running upgrade 0008_growth -> 0009_ui_fields, UI: ���� ��� ����� �������� � �������,
+ ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running upgrade 0009_ui_fields -> 0010_message_meta, ���: meta ������ (deep/model) ��
+� �������.
+INFO  [alembic.runtime.migration] Running upgrade 0010_message_meta -> 0011_chat_dsh, ��� � ����� DSH: ���/�����, jobs 
+� ����, usage ����������.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running upgrade 0012_task_sphere_required -> 0013_document_person, ��������� ����� ��
+�� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
 INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
 INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0014_document_task -> 0013_document_person, ��������� ����� ���� ��
+������� � ������.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
+.INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_m1, M1: ��������� �7 �� � ������������, ������ � �������� ��
+�����.
+INFO  [alembic.runtime.migration] Running upgrade 0001_m1 -> 0002_knowledge, M2: ������ � ���������, �����, �������, ��
+����-������, ���������� �7.
+INFO  [alembic.runtime.migration] Running upgrade 0002_knowledge -> 0003_worker_singleflight, M2 follow-up: ���� `runni
+ng` job �� ��������� (single-flight).
+INFO  [alembic.runtime.migration] Running upgrade 0003_worker_singleflight -> 0004_agent, M3: ����� � LLM-�����, ������
+�/���������, ������, ���, �����������, ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls, A16: ����� ������� ���������� �������
+��� (�������/���������).
+INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
+������, Web Push ��������, ���������.
+INFO  [alembic.runtime.migration] Running upgrade 0006_notifications -> 0007_job_priority, T-46BE9A0F: ��������� ������
+� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running upgrade 0007_job_priority -> 0008_growth, M5: �������� � ����, ��������, ����
+���, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running upgrade 0008_growth -> 0009_ui_fields, UI: ���� ��� ����� �������� � �������,
+ ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running upgrade 0009_ui_fields -> 0010_message_meta, ���: meta ������ (deep/model) ��
+� �������.
+INFO  [alembic.runtime.migration] Running upgrade 0010_message_meta -> 0011_chat_dsh, ��� � ����� DSH: ���/�����, jobs 
+� ����, usage ����������.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running upgrade 0012_task_sphere_required -> 0013_document_person, ��������� ����� ��
+�� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0014_document_task -> 0013_document_person, ��������� ����� ���� ��
+������� � ������.
+INFO  [alembic.runtime.migration] Running downgrade 0013_document_person -> 0012_task_sphere_required, ��������� ����� 
+���� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running downgrade 0012_task_sphere_required -> 0011_chat_dsh, ����� ������ ����������
+�: tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running downgrade 0011_chat_dsh -> 0010_message_meta, ��� � ����� DSH: ���/�����, job
+s � ����, usage ����������.
+INFO  [alembic.runtime.migration] Running downgrade 0010_message_meta -> 0009_ui_fields, ���: meta ������ (deep/model) 
+��� �������.
+INFO  [alembic.runtime.migration] Running downgrade 0009_ui_fields -> 0008_growth, UI: ���� ��� ����� �������� � ������
+�, ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running downgrade 0008_growth -> 0007_job_priority, M5: �������� � ����, ��������, ��
+�����, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running downgrade 0007_job_priority -> 0006_notifications, T-46BE9A0F: ��������� ����
+��� � ������ �������� � �������.
 INFO  [alembic.runtime.migration] Running downgrade 0006_notifications -> 0005_agent_calls, M4: ����������� � ����� ���
 ��������, Web Push ��������, ���������.
 INFO  [alembic.runtime.migration] Running downgrade 0005_agent_calls -> 0004_agent, A16: ����� ������� ���������� �����
@@ -52,8 +174,86 @@ INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls
 ��� (�������/���������).
 INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
 ������, Web Push ��������, ���������.
+INFO  [alembic.runtime.migration] Running upgrade 0006_notifications -> 0007_job_priority, T-46BE9A0F: ��������� ������
+� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running upgrade 0007_job_priority -> 0008_growth, M5: �������� � ����, ��������, ����
+���, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running upgrade 0008_growth -> 0009_ui_fields, UI: ���� ��� ����� �������� � �������,
+ ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running upgrade 0009_ui_fields -> 0010_message_meta, ���: meta ������ (deep/model) ��
+� �������.
+INFO  [alembic.runtime.migration] Running upgrade 0010_message_meta -> 0011_chat_dsh, ��� � ����� DSH: ���/�����, jobs 
+� ����, usage ����������.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running upgrade 0012_task_sphere_required -> 0013_document_person, ��������� ����� ��
+�� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
 INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
 INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0014_document_task -> 0013_document_person, ��������� ����� ���� ��
+������� � ������.
+INFO  [alembic.runtime.migration] Running downgrade 0013_document_person -> 0012_task_sphere_required, ��������� ����� 
+���� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running downgrade 0012_task_sphere_required -> 0011_chat_dsh, ����� ������ ����������
+�: tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running downgrade 0011_chat_dsh -> 0010_message_meta, ��� � ����� DSH: ���/�����, job
+s � ����, usage ����������.
+INFO  [alembic.runtime.migration] Running downgrade 0010_message_meta -> 0009_ui_fields, ���: meta ������ (deep/model) 
+��� �������.
+INFO  [alembic.runtime.migration] Running downgrade 0009_ui_fields -> 0008_growth, UI: ���� ��� ����� �������� � ������
+�, ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running downgrade 0008_growth -> 0007_job_priority, M5: �������� � ����, ��������, ��
+�����, �������, ������, ������.
+.INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_m1, M1: ��������� �7 �� � ������������, ������ � �������� ��
+�����.
+INFO  [alembic.runtime.migration] Running upgrade 0001_m1 -> 0002_knowledge, M2: ������ � ���������, �����, �������, ��
+����-������, ���������� �7.
+INFO  [alembic.runtime.migration] Running upgrade 0002_knowledge -> 0003_worker_singleflight, M2 follow-up: ���� `runni
+ng` job �� ��������� (single-flight).
+INFO  [alembic.runtime.migration] Running upgrade 0003_worker_singleflight -> 0004_agent, M3: ����� � LLM-�����, ������
+�/���������, ������, ���, �����������, ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls, A16: ����� ������� ���������� �������
+��� (�������/���������).
+INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
+������, Web Push ��������, ���������.
+INFO  [alembic.runtime.migration] Running upgrade 0006_notifications -> 0007_job_priority, T-46BE9A0F: ��������� ������
+� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running upgrade 0007_job_priority -> 0008_growth, M5: �������� � ����, ��������, ����
+���, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running upgrade 0008_growth -> 0009_ui_fields, UI: ���� ��� ����� �������� � �������,
+ ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running upgrade 0009_ui_fields -> 0010_message_meta, ���: meta ������ (deep/model) ��
+� �������.
+INFO  [alembic.runtime.migration] Running upgrade 0010_message_meta -> 0011_chat_dsh, ��� � ����� DSH: ���/�����, jobs 
+� ����, usage ����������.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running upgrade 0012_task_sphere_required -> 0013_document_person, ��������� ����� ��
+�� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0014_document_task -> 0013_document_person, ��������� ����� ���� ��
+������� � ������.
+INFO  [alembic.runtime.migration] Running downgrade 0013_document_person -> 0012_task_sphere_required, ��������� ����� 
+���� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running downgrade 0012_task_sphere_required -> 0011_chat_dsh, ����� ������ ����������
+�: tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running downgrade 0011_chat_dsh -> 0010_message_meta, ��� � ����� DSH: ���/�����, job
+s � ����, usage ����������.
+INFO  [alembic.runtime.migration] Running downgrade 0010_message_meta -> 0009_ui_fields, ���: meta ������ (deep/model) 
+��� �������.
+INFO  [alembic.runtime.migration] Running downgrade 0009_ui_fields -> 0008_growth, UI: ���� ��� ����� �������� � ������
+�, ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running downgrade 0008_growth -> 0007_job_priority, M5: �������� � ����, ��������, ��
+�����, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running downgrade 0007_job_priority -> 0006_notifications, T-46BE9A0F: ��������� ����
+��� � ������ �������� � �������.
 INFO  [alembic.runtime.migration] Running downgrade 0006_notifications -> 0005_agent_calls, M4: ����������� � ����� ���
 ��������, Web Push ��������, ���������.
 .INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
@@ -70,8 +270,60 @@ INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls
 ��� (�������/���������).
 INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
 ������, Web Push ��������, ���������.
-.......................................................................................................................
-......INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Running upgrade 0006_notifications -> 0007_job_priority, T-46BE9A0F: ��������� ������
+� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running upgrade 0007_job_priority -> 0008_growth, M5: �������� � ����, ��������, ����
+���, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running upgrade 0008_growth -> 0009_ui_fields, UI: ���� ��� ����� �������� � �������,
+ ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running upgrade 0009_ui_fields -> 0010_message_meta, ���: meta ������ (deep/model) ��
+� �������.
+INFO  [alembic.runtime.migration] Running upgrade 0010_message_meta -> 0011_chat_dsh, ��� � ����� DSH: ���/�����, jobs 
+� ����, usage ����������.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running upgrade 0012_task_sphere_required -> 0013_document_person, ��������� ����� ��
+�� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
+.INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_m1, M1: ��������� �7 �� � ������������, ������ � �������� ��
+�����.
+INFO  [alembic.runtime.migration] Running upgrade 0001_m1 -> 0002_knowledge, M2: ������ � ���������, �����, �������, ��
+����-������, ���������� �7.
+INFO  [alembic.runtime.migration] Running upgrade 0002_knowledge -> 0003_worker_singleflight, M2 follow-up: ���� `runni
+ng` job �� ��������� (single-flight).
+INFO  [alembic.runtime.migration] Running upgrade 0003_worker_singleflight -> 0004_agent, M3: ����� � LLM-�����, ������
+�/���������, ������, ���, �����������, ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls, A16: ����� ������� ���������� �������
+��� (�������/���������).
+INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
+������, Web Push ��������, ���������.
+INFO  [alembic.runtime.migration] Running upgrade 0006_notifications -> 0007_job_priority, T-46BE9A0F: ��������� ������
+� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running upgrade 0007_job_priority -> 0008_growth, M5: �������� � ����, ��������, ����
+���, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running upgrade 0008_growth -> 0009_ui_fields, UI: ���� ��� ����� �������� � �������,
+ ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running upgrade 0009_ui_fields -> 0010_message_meta, ���: meta ������ (deep/model) ��
+� �������.
+INFO  [alembic.runtime.migration] Running upgrade 0010_message_meta -> 0011_chat_dsh, ��� � ����� DSH: ���/�����, jobs 
+� ����, usage ����������.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running upgrade 0012_task_sphere_required -> 0013_document_person, ��������� ����� ��
+�� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
+...............................................................................................INFO  [alembic.runtime.m
+igration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001_m1, M1: ��������� �7 �� � ������������, ������ � �������� ��
 �����.
@@ -85,29 +337,62 @@ INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls
 ��� (�������/���������).
 INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
 ������, Web Push ��������, ���������.
-.......................INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
-INFO  [alembic.runtime.migration] Will assume transactional DDL.
-INFO  [alembic.runtime.migration] Running upgrade  -> 0001_m1, M1: ��������� �7 �� � ������������, ������ � �������� ��
-�����.
-INFO  [alembic.runtime.migration] Running upgrade 0001_m1 -> 0002_knowledge, M2: ������ � ���������, �����, �������, ��
-����-������, ���������� �7.
-INFO  [alembic.runtime.migration] Running upgrade 0002_knowledge -> 0003_worker_singleflight, M2 follow-up: ���� `runni
-ng` job �� ��������� (single-flight).
-INFO  [alembic.runtime.migration] Running upgrade 0003_worker_singleflight -> 0004_agent, M3: ����� � LLM-�����, ������
-�/���������, ������, ���, �����������, ��������.
-INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls, A16: ����� ������� ���������� �������
-��� (�������/���������).
-INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
-������, Web Push ��������, ���������.
-..X:\devkit_projects\projects\atlas\repo\atlas\.venv\Lib\site-packages\qdrant_client\qdrant_remote.py:295: UserWarning: Fa
-iled to obtain server version. Unable to check client-server compatibility. Set check_compatibility=False to skip versi
-on check.
+INFO  [alembic.runtime.migration] Running upgrade 0006_notifications -> 0007_job_priority, T-46BE9A0F: ��������� ������
+� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running upgrade 0007_job_priority -> 0008_growth, M5: �������� � ����, ��������, ����
+���, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running upgrade 0008_growth -> 0009_ui_fields, UI: ���� ��� ����� �������� � �������,
+ ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running upgrade 0009_ui_fields -> 0010_message_meta, ���: meta ������ (deep/model) ��
+� �������.
+INFO  [alembic.runtime.migration] Running upgrade 0010_message_meta -> 0011_chat_dsh, ��� � ����� DSH: ���/�����, jobs 
+� ����, usage ����������.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running upgrade 0012_task_sphere_required -> 0013_document_person, ��������� ����� ��
+�� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
+..X:\devkit_projects\projects\atlas\repo\atlas\.venv\Lib\site-packages\qdrant_client\qdrant_remote.py:295: UserWarning:
+ Failed to obtain server version. Unable to check client-server compatibility. Set check_compatibility=False to skip ve
+rsion check.
   show_warning(
-.......................................................................................................................
-.............................................................
+...............................................................................INFO  [alembic.runtime.migration] Contex
+t impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_m1, M1: ��������� �7 �� � ������������, ������ � �������� ��
+�����.
+INFO  [alembic.runtime.migration] Running upgrade 0001_m1 -> 0002_knowledge, M2: ������ � ���������, �����, �������, ��
+����-������, ���������� �7.
+INFO  [alembic.runtime.migration] Running upgrade 0002_knowledge -> 0003_worker_singleflight, M2 follow-up: ���� `runni
+ng` job �� ��������� (single-flight).
+INFO  [alembic.runtime.migration] Running upgrade 0003_worker_singleflight -> 0004_agent, M3: ����� � LLM-�����, ������
+�/���������, ������, ���, �����������, ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0004_agent -> 0005_agent_calls, A16: ����� ������� ���������� �������
+��� (�������/���������).
+INFO  [alembic.runtime.migration] Running upgrade 0005_agent_calls -> 0006_notifications, M4: ����������� � ����� �����
+������, Web Push ��������, ���������.
+INFO  [alembic.runtime.migration] Running upgrade 0006_notifications -> 0007_job_priority, T-46BE9A0F: ��������� ������
+� � ������ �������� � �������.
+INFO  [alembic.runtime.migration] Running upgrade 0007_job_priority -> 0008_growth, M5: �������� � ����, ��������, ����
+���, �������, ������, ������.
+INFO  [alembic.runtime.migration] Running upgrade 0008_growth -> 0009_ui_fields, UI: ���� ��� ����� �������� � �������,
+ ������, �������, ������������, ����.
+INFO  [alembic.runtime.migration] Running upgrade 0009_ui_fields -> 0010_message_meta, ���: meta ������ (deep/model) ��
+� �������.
+INFO  [alembic.runtime.migration] Running upgrade 0010_message_meta -> 0011_chat_dsh, ��� � ����� DSH: ���/�����, jobs 
+� ����, usage ����������.
+INFO  [alembic.runtime.migration] Running upgrade 0011_chat_dsh -> 0012_task_sphere_required, ����� ������ �����������:
+ tasks.sphere_id \u2192 NOT NULL.
+INFO  [alembic.runtime.migration] Running upgrade 0012_task_sphere_required -> 0013_document_person, ��������� ����� ��
+�� ��������� � ��������.
+INFO  [alembic.runtime.migration] Running upgrade 0013_document_person -> 0014_document_task, ��������� ����� ���� ����
+����� � ������.
+................................................................................
 ----------------------------------------------------------------------
-Ran 344 tests in 182.166s
+Ran 516 tests in 295.211s
 
 OK
 пароль обновлён: alice
 пароль обновлён: alice
+
